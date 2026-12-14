@@ -1,0 +1,136 @@
+// @vitest-environment node
+import mongoose from "mongoose";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import type { AttributeDefinition } from "@/shared/game-config.schema";
+
+import { connectToDatabase, disconnectFromDatabase } from "../connection";
+import { EntityModel } from "../models/entity.model";
+import { GameConfigModel } from "../models/game-config.model";
+import { createMongoEntityRepository, type EntityUpsert } from "./entity.repository";
+import { createMongoGameConfigRepository } from "./game-config.repository";
+
+const testUri = process.env.MONGODB_TEST_URI;
+
+describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
+  const gameConfig = createMongoGameConfigRepository();
+  const entities = createMongoEntityRepository();
+
+  beforeAll(async () => {
+    const uri = new URL(testUri!);
+    uri.pathname = `/hoi4dle-test-${process.pid}`;
+    process.env.MONGODB_URI = uri.toString();
+    await connectToDatabase();
+    await EntityModel.syncIndexes();
+  });
+
+  beforeEach(async () => {
+    await Promise.all([EntityModel.deleteMany({}), GameConfigModel.deleteMany({})]);
+  });
+
+  afterAll(async () => {
+    await mongoose.connection.dropDatabase();
+    await disconnectFromDatabase();
+  });
+
+  describe("GameConfigRepository", () => {
+    const definitions: AttributeDefinition[] = [
+      { key: "stability", label: "Stability", type: "number", order: 1 },
+      { key: "ideology", label: "Ideology", type: "exact", order: 0, options: ["Democratic"] },
+    ];
+
+    it("returns no attributes before the config is saved", async () => {
+      await expect(gameConfig.getAttributes()).resolves.toEqual([]);
+    });
+
+    it("round-trips attributes sorted by order", async () => {
+      await gameConfig.saveAttributes(definitions);
+
+      await expect(gameConfig.getAttributes()).resolves.toEqual([definitions[1], definitions[0]]);
+    });
+
+    it("replaces attributes on save so removed definitions disappear", async () => {
+      await gameConfig.saveAttributes(definitions);
+      await gameConfig.saveAttributes([definitions[0]]);
+
+      await expect(gameConfig.getAttributes()).resolves.toEqual([definitions[0]]);
+      await expect(GameConfigModel.countDocuments()).resolves.toBe(1);
+    });
+
+    it("rejects invalid definitions without writing", async () => {
+      const invalid = [{ ...definitions[0], key: "has space" }];
+
+      await expect(gameConfig.saveAttributes(invalid)).rejects.toThrow();
+      await expect(GameConfigModel.countDocuments()).resolves.toBe(0);
+    });
+  });
+
+  describe("EntityRepository", () => {
+    const published = new Date("2025-01-01T00:00:00Z");
+    const row = (slug: string, overrides: Partial<EntityUpsert> = {}): EntityUpsert => ({
+      name: slug.toUpperCase(),
+      slug,
+      attributes: { stability: 50 },
+      createdAt: published,
+      publishedAt: published,
+      ...overrides,
+    });
+
+    it("inserts new entities as active with no media", async () => {
+      await expect(entities.upsertBySlug([row("chile"), row("peru")])).resolves.toEqual({
+        inserted: 2,
+        updated: 0,
+      });
+
+      await expect(entities.findBySlug("chile")).resolves.toEqual({
+        name: "CHILE",
+        slug: "chile",
+        attributes: { stability: 50 },
+        media: null,
+        isActive: true,
+        createdAt: published,
+        publishedAt: published,
+      });
+    });
+
+    it("updates name and attributes on re-run but keeps original dates", async () => {
+      await entities.upsertBySlug([row("chile")]);
+
+      const later = new Date("2026-06-01T00:00:00Z");
+      const summary = await entities.upsertBySlug([
+        row("chile", { name: "Chile", attributes: { stability: 21 }, createdAt: later, publishedAt: later }),
+      ]);
+
+      expect(summary).toEqual({ inserted: 0, updated: 1 });
+      await expect(entities.findBySlug("chile")).resolves.toMatchObject({
+        name: "Chile",
+        attributes: { stability: 21 },
+        createdAt: published,
+        publishedAt: published,
+      });
+    });
+
+    it("keeps empty attribute objects instead of dropping them", async () => {
+      await entities.upsertBySlug([row("empty", { attributes: {} })]);
+
+      await expect(entities.findBySlug("empty")).resolves.toMatchObject({ attributes: {} });
+    });
+
+    it("returns only active entities from findActive", async () => {
+      await entities.upsertBySlug([row("chile"), row("peru")]);
+      await EntityModel.updateOne({ slug: "peru" }, { isActive: false });
+
+      const active = await entities.findActive();
+
+      expect(active.map((entity) => entity.slug)).toEqual(["chile"]);
+    });
+
+    it("returns null for an unknown slug", async () => {
+      await expect(entities.findBySlug("atlantis")).resolves.toBeNull();
+    });
+
+    it("does nothing for an empty batch", async () => {
+      await expect(entities.upsertBySlug([])).resolves.toEqual({ inserted: 0, updated: 0 });
+    });
+  });
+});
