@@ -15,7 +15,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    setupFiles: ["./vitest.setup.tsx"],
+    setupFiles: ["./vitest.polyfills.ts", "./vitest.setup.tsx"],
     include: ["src/**/*.test.{ts,tsx}"],
   },
 });
