@@ -1,0 +1,122 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { getServerEnv } from "@/server/env";
+import { submitGuess } from "@/server/services/guess.service";
+import type { GuessResponse } from "@/shared/guess.schema";
+
+import { POST } from "./route";
+
+vi.mock("@/server/services/guess.service", () => ({ submitGuess: vi.fn() }));
+vi.mock("@/server/env", () => ({ getServerEnv: vi.fn() }));
+vi.mock("@/server/db/repositories/entity.repository", () => ({
+  createMongoEntityRepository: () => ({ kind: "entities" }),
+}));
+vi.mock("@/server/db/repositories/game-config.repository", () => ({
+  createMongoGameConfigRepository: () => ({ kind: "gameConfig" }),
+}));
+
+const RESPONSE: GuessResponse = {
+  puzzleDate: "2026-07-01",
+  correct: false,
+  guess: { slug: "chile", name: "Chile", values: { stability: 21 } },
+  results: { stability: "higher" },
+};
+
+function post(body: unknown): Request {
+  return new Request("http://localhost/api/game/guess", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+describe("POST /api/game/guess", () => {
+  beforeEach(() => {
+    vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
+    vi.mocked(submitGuess).mockResolvedValue({ ok: true, response: RESPONSE });
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("returns the guess result without allowing caching", async () => {
+    const response = await POST(post({ mode: "classic", slug: "chile" }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual(RESPONSE);
+  });
+
+  it("passes the validated request, the secret and the current time to the service", async () => {
+    vi.useFakeTimers({ now: new Date("2026-07-01T22:30:00Z"), toFake: ["Date"] });
+
+    await POST(post({ mode: "borders", slug: "chile" }));
+
+    expect(getServerEnv).toHaveBeenCalledWith("DAILY_SEED_SECRET");
+    expect(submitGuess).toHaveBeenCalledWith(
+      { mode: "borders", slug: "chile" },
+      {
+        entities: { kind: "entities" },
+        gameConfig: { kind: "gameConfig" },
+        secret: "secret-from-env-123",
+        now: new Date("2026-07-01T22:30:00Z"),
+      },
+    );
+  });
+
+  it.each([
+    ["invalid JSON", "{not json"],
+    ["an empty body", ""],
+    ["a missing slug", { mode: "classic" }],
+    ["an unknown mode", { mode: "silhouette", slug: "chile" }],
+    ["a malformed slug", { mode: "classic", slug: "Chile!" }],
+    ["an overly long slug", { mode: "classic", slug: "a".repeat(121) }],
+    ["extra fields", { mode: "classic", slug: "chile", answer: "peru" }],
+    ["an array body", [{ mode: "classic", slug: "chile" }]],
+  ])("rejects %s with 400 before touching the service", async (_case, body) => {
+    const response = await POST(post(body));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "INVALID_REQUEST" } });
+    expect(submitGuess).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["UNKNOWN_ENTITY", 422],
+    ["NO_PUZZLE", 503],
+  ] as const)("maps %s to HTTP %i", async (code, status) => {
+    vi.mocked(submitGuess).mockResolvedValue({ ok: false, code });
+
+    const response = await POST(post({ mode: "classic", slug: "atlantis" }));
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toMatchObject({ error: { code } });
+  });
+
+  it.each([
+    ["the service throws", () => vi.mocked(submitGuess).mockRejectedValue(new Error("db down"))],
+    [
+      "the secret is not configured",
+      () =>
+        vi.mocked(getServerEnv).mockImplementation(() => {
+          throw new Error("DAILY_SEED_SECRET is not set");
+        }),
+    ],
+  ])("returns a generic 500 when %s", async (_case, arrange) => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    arrange();
+
+    const response = await POST(post({ mode: "classic", slug: "chile" }));
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body).toMatchObject({ error: { code: "INTERNAL" } });
+    expect(JSON.stringify(body)).not.toMatch(/db down|DAILY_SEED_SECRET/);
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+});

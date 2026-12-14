@@ -1,0 +1,44 @@
+import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
+import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
+import { getServerEnv } from "@/server/env";
+import { submitGuess } from "@/server/services/guess.service";
+import {
+  type GuessErrorCode,
+  type GuessErrorResponse,
+  guessRequestSchema,
+} from "@/shared/guess.schema";
+
+const NO_STORE = { "Cache-Control": "no-store" };
+
+const ERRORS: Record<GuessErrorCode, { status: number; message: string }> = {
+  INVALID_REQUEST: { status: 400, message: "Expected { mode, slug } with a known mode." },
+  UNKNOWN_ENTITY: { status: 422, message: "There is no such country to guess." },
+  NO_PUZZLE: { status: 503, message: "Today's puzzle is not available yet." },
+  INTERNAL: { status: 500, message: "Something went wrong while checking the guess." },
+};
+
+export async function POST(request: Request): Promise<Response> {
+  const body: unknown = await request.json().catch(() => undefined);
+  const parsed = guessRequestSchema.safeParse(body);
+  if (!parsed.success) return errorResponse("INVALID_REQUEST");
+
+  try {
+    const outcome = await submitGuess(parsed.data, {
+      entities: createMongoEntityRepository(),
+      gameConfig: createMongoGameConfigRepository(),
+      secret: getServerEnv("DAILY_SEED_SECRET"),
+      now: new Date(),
+    });
+    if (!outcome.ok) return errorResponse(outcome.code);
+    return Response.json(outcome.response, { headers: NO_STORE });
+  } catch (error) {
+    console.error("Guess check failed", error);
+    return errorResponse("INTERNAL");
+  }
+}
+
+function errorResponse(code: GuessErrorCode): Response {
+  const { status, message } = ERRORS[code];
+  const body: GuessErrorResponse = { error: { code, message } };
+  return Response.json(body, { status, headers: NO_STORE });
+}

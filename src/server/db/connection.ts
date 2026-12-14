@@ -12,7 +12,7 @@ const globalForMongoose = globalThis as typeof globalThis & {
 };
 const cache = (globalForMongoose.mongooseConnection ??= { promise: null });
 
-export function connectToDatabase(uri = getServerEnv().MONGODB_URI): Promise<typeof mongoose> {
+export function connectToDatabase(uri = getServerEnv("MONGODB_URI")): Promise<typeof mongoose> {
   cache.promise ??= mongoose.connect(uri, { serverSelectionTimeoutMS: 5_000 }).catch((error) => {
     cache.promise = null;
     throw error;
