@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { formatAttributeValue, valueTextClass } from "@/features/game/attribute-format";
+import { GuessList } from "@/features/game/components/guess-list";
 import type { GuessRow } from "@/features/game/stores/daily-game.store";
 import { cn } from "@/lib/utils";
 import type { ClassicColumn, ComparisonResult } from "@/shared/guess.schema";
@@ -37,6 +38,10 @@ export function ClassicResultsTable({
   animatingSlug,
   onRevealed,
 }: ClassicResultsTableProps) {
+  if (!columns.length) {
+    return <GuessList rows={rows} animatingSlug={animatingSlug} onRevealed={onRevealed} />;
+  }
+
   return (
     <div className="mt-8 max-w-[90%] overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <table className="w-full max-w-[82rem] min-w-[60rem] table-fixed border-separate border-spacing-2.5">

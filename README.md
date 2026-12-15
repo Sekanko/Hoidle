@@ -27,6 +27,19 @@ The `AUTH_*` variables in `.env.example`:
 
 Sessions live in MongoDB; signing out ends the user's sessions on every device and their SekankoAuth session.
 
+## Profiles and country catalog
+
+Click your name to open `/profile`. Signed-in guesses are recorded in `game_results` in MongoDB.
+The first win per mode and Warsaw day fixes the attempt count. Winning either mode extends the
+streak once per day; missing a whole day breaks it. Guest boards are local and are not imported.
+
+Users with `AUTH_ADMIN_ROLE` can open `/admin` from their profile. Choose an existing country to
+edit its name and values, or edit the Classic columns. Hiding a column keeps its values. To bring
+it back, add the same key with the original type and compatible options.
+
+**Re-running `npm run db:seed` replaces column definitions and seeded countries' names and
+attributes from the CSV.** It is not needed after editing the catalog.
+
 ## Checks
 
 ```bash
@@ -42,4 +55,4 @@ Integration tests run only against real services:
 MONGODB_TEST_URI=mongodb://127.0.0.1:27017 S3_TEST_ENDPOINT=http://127.0.0.1:8334 npm test
 ```
 
-They use throwaway databases (`hoi4dle-test-<pid>` and `hoi4dle-auth-test-<pid>`, dropped afterwards) and a separate bucket (`hoi4dle-test-<pid>`).
+They use throwaway databases (`hoi4dle-test-<pid>`, `hoi4dle-auth-test-<pid>` and `hoi4dle-results-test-<uuid>`, dropped afterwards) and a separate bucket (`hoi4dle-test-<pid>`).

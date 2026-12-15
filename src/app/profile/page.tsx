@@ -1,7 +1,8 @@
-import { Flame, Trophy, UserRound } from "lucide-react";
+import { Flame, Settings2, Trophy, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
+import { buttonVariants } from "@/components/ui/button";
 import { GAME_MODE_META } from "@/features/game/game-mode-meta";
 import { requireUser } from "@/server/auth/current-user";
 import { listWins } from "@/server/db/repositories/results.repository";
@@ -27,6 +28,11 @@ export default async function ProfilePage() {
           <p className="text-xs font-semibold tracking-widest text-white/70 uppercase">Profile</p>
           <h1 className="truncate text-2xl font-medium">{user.name ?? "Player"}</h1>
         </div>
+        {user.isAdmin && (
+          <Link href="/admin" prefetch={false} className={buttonVariants({ variant: "secondary", size: "lg" })}>
+            <Settings2 aria-hidden /> Admin panel
+          </Link>
+        )}
       </header>
 
       <dl className="mt-6 grid grid-cols-2 gap-3">

@@ -4,13 +4,12 @@ import { useState } from "react";
 
 import { GuessError } from "@/features/game/components/guess-error";
 import { GuessForm } from "@/features/game/components/guess-form";
+import { GuessList } from "@/features/game/components/guess-list";
 import { WinBanner } from "@/features/game/components/win-banner";
 import { useDailyGame } from "@/features/game/hooks/use-daily-game";
 import { useBordersGameStore } from "@/features/game/stores/daily-game.store";
 import { clueImageUrl } from "@/shared/clue-image.schema";
 import type { GuessOption } from "@/shared/guess.schema";
-
-import { BordersGuessList } from "./borders-guess-list";
 
 // Stored silhouettes are 5600×2400; the clue is scaled to 1200 px wide.
 const CLUE_WIDTH = 1200;
@@ -59,7 +58,7 @@ export function BordersGame({ options, playerId }: BordersGameProps) {
         onGuess={game.submitGuess}
       />
       {game.error && <GuessError message={game.error} />}
-      <BordersGuessList
+      <GuessList
         rows={game.rows}
         animatingSlug={game.animatingSlug}
         onRevealed={game.finishAnimation}

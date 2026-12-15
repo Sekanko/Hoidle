@@ -1,14 +1,14 @@
 import type { GuessRow } from "@/features/game/stores/daily-game.store";
 import { cn } from "@/lib/utils";
 
-type BordersGuessListProps = {
+type GuessListProps = {
   rows: readonly GuessRow[];
   /** Guess that plays the drop-in animation; `onRevealed` fires when it lands. */
   animatingSlug: string | null;
   onRevealed: () => void;
 };
 
-export function BordersGuessList({ rows, animatingSlug, onRevealed }: BordersGuessListProps) {
+export function GuessList({ rows, animatingSlug, onRevealed }: GuessListProps) {
   return (
     <ol aria-label="Your guesses, newest first" className="flex w-full flex-col items-center pt-4">
       {rows.map((row) => {

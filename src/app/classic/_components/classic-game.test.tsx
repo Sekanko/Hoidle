@@ -65,6 +65,17 @@ afterEach(() => {
 });
 
 describe("ClassicGame", () => {
+  it("still reveals guesses and wins when all columns are hidden", async () => {
+    vi.mocked(postGuess).mockResolvedValue({ ok: true, response: guessResponse("poland", "Poland", true) });
+    render(<ClassicGame columns={[]} options={OPTIONS} />);
+    await act(async () => {});
+    await userEvent.setup().type(screen.getByRole("combobox"), "pol{Enter}");
+    const guess = screen.queryByRole("listitem");
+    expect(guess).toHaveTextContent("Poland (correct)");
+    fireEvent.animationEnd(guess!);
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeInTheDocument();
+  });
+
   it("renders the column headers and an empty board", async () => {
     await renderGame();
 

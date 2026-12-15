@@ -7,6 +7,7 @@ import type { AttributeDefinition } from "@/shared/game-config.schema";
 import { connectToDatabase, disconnectFromDatabase } from "../connection";
 import { EntityModel } from "../models/entity.model";
 import { GameConfigModel } from "../models/game-config.model";
+import { countryNameTaken, getStoredValues, listCountries, updateCountry } from "./admin.repository";
 import { createMongoEntityRepository, type EntityUpsert } from "./entity.repository";
 import { createMongoGameConfigRepository } from "./game-config.repository";
 
@@ -114,6 +115,21 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
       await entities.upsertBySlug([row("empty", { attributes: {} })]);
 
       await expect(entities.findBySlug("empty")).resolves.toMatchObject({ attributes: {} });
+    });
+
+    it("preserves hidden fields and publication dates when an admin edits visible values", async () => {
+      await entities.upsertBySlug([row("chile", { attributes: { hidden: ["South"], score: 5 } })]);
+      expect(await updateCountry("chile", "Chile", { score: 0, coast: false })).toBe(true);
+      expect(await listCountries()).toEqual([{ slug: "chile", name: "Chile" }]);
+      expect(await countryNameTaken("chile", "Chile")).toBe(false);
+      expect(await countryNameTaken("peru", "CHILE")).toBe(true);
+      expect(await getStoredValues("hidden")).toEqual([["South"]]);
+      expect(await entities.findBySlug("chile")).toMatchObject({
+        attributes: { hidden: ["South"], score: 0, coast: false },
+        publishedAt: published,
+        createdAt: published,
+      });
+      expect(await updateCountry("missing", "Missing", {})).toBe(false);
     });
 
     it("returns only active entities from findActive", async () => {

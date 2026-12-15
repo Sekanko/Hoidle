@@ -35,6 +35,12 @@ describe("Profile", () => {
     expect(screen.getByRole("link", { name: /play/i })).toHaveAttribute("href", "/");
   });
 
+  it("offers the admin panel even before an administrator's first win", async () => {
+    vi.mocked(requireUser).mockResolvedValue({ ...player, isAdmin: true });
+    render(await ProfilePage());
+    expect(screen.queryByRole("link", { name: "Admin panel" })).toHaveAttribute("href", "/admin");
+  });
+
   it("displays both modes, attempts and streaks at Warsaw midnight", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-15T23:00:00Z"), toFake: ["Date"] });
     vi.mocked(listWins).mockResolvedValue([

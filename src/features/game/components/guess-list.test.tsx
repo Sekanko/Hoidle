@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { GuessRow } from "@/features/game/stores/daily-game.store";
 
-import { BordersGuessList } from "./borders-guess-list";
+import { GuessList } from "./guess-list";
 
 function row(slug: string, name: string, correct = false): GuessRow {
   return { correct, guess: { slug, name, values: {} }, results: {} };
@@ -11,9 +11,9 @@ function row(slug: string, name: string, correct = false): GuessRow {
 
 const ROWS = [row("poland", "Poland", true), row("chile", "Chile")];
 
-describe("BordersGuessList", () => {
+describe("GuessList", () => {
   it("lists guesses in the given order with their outcome", () => {
-    render(<BordersGuessList rows={ROWS} animatingSlug={null} onRevealed={vi.fn()} />);
+    render(<GuessList rows={ROWS} animatingSlug={null} onRevealed={vi.fn()} />);
 
     const items = screen.getAllByRole("listitem");
     expect(items.map((item) => item.textContent)).toEqual(["Poland (correct)", "Chile (wrong)"]);
@@ -23,7 +23,7 @@ describe("BordersGuessList", () => {
 
   it("animates only the newest guess and reports when it lands", () => {
     const onRevealed = vi.fn();
-    render(<BordersGuessList rows={ROWS} animatingSlug="poland" onRevealed={onRevealed} />);
+    render(<GuessList rows={ROWS} animatingSlug="poland" onRevealed={onRevealed} />);
 
     const [poland, chile] = screen.getAllByRole("listitem");
     expect(poland).toHaveClass("animate-drop-in");
@@ -36,7 +36,7 @@ describe("BordersGuessList", () => {
   });
 
   it("renders an empty list before the first guess", () => {
-    render(<BordersGuessList rows={[]} animatingSlug={null} onRevealed={vi.fn()} />);
+    render(<GuessList rows={[]} animatingSlug={null} onRevealed={vi.fn()} />);
 
     expect(screen.getByRole("list", { name: "Your guesses, newest first" })).toBeEmptyDOMElement();
   });
