@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { GuessResponse } from "@/shared/guess.schema";
 
 import {
-  CLASSIC_STORAGE_KEY,
-  initialClassicGameState,
+  storageKeyFor,
+  initialDailyGameState,
   selectHasWon,
+  useBordersGameStore,
   useClassicGameStore,
-} from "./classic-game.store";
+} from "./daily-game.store";
 
 function response(slug: string, overrides: Partial<GuessResponse> = {}): GuessResponse {
   return {
@@ -24,7 +25,7 @@ const slugs = () => store().rows.map((row) => row.guess.slug);
 
 beforeEach(() => {
   localStorage.clear();
-  useClassicGameStore.setState(initialClassicGameState);
+  useClassicGameStore.setState(initialDailyGameState);
 });
 
 describe("useClassicGameStore", () => {
@@ -78,16 +79,29 @@ describe("useClassicGameStore", () => {
   it("persists only the puzzle day and rows", () => {
     store().addGuess(response("poland"));
 
-    const saved = JSON.parse(localStorage.getItem(CLASSIC_STORAGE_KEY) ?? "null");
+    const saved = JSON.parse(localStorage.getItem(storageKeyFor("classic")) ?? "null");
     expect(saved.state).toEqual({
       puzzleDate: "2026-12-14",
       rows: [{ correct: false, guess: { slug: "poland", name: "poland", values: {} }, results: {} }],
     });
   });
 
+  it("keeps each mode's progress under its own key", () => {
+    useBordersGameStore.setState(initialDailyGameState);
+
+    store().addGuess(response("poland"));
+    useBordersGameStore.getState().addGuess(response("chile"));
+
+    expect(slugs()).toEqual(["poland"]);
+    expect(useBordersGameStore.getState().rows.map((row) => row.guess.slug)).toEqual(["chile"]);
+    expect(storageKeyFor("classic")).not.toBe(storageKeyFor("borders"));
+    expect(localStorage.getItem(storageKeyFor("borders"))).toContain("chile");
+    expect(localStorage.getItem(storageKeyFor("classic"))).not.toContain("chile");
+  });
+
   it("restores saved progress on rehydrate", async () => {
     localStorage.setItem(
-      CLASSIC_STORAGE_KEY,
+      storageKeyFor("classic"),
       JSON.stringify({
         state: { puzzleDate: "2026-12-14", rows: [{ correct: false, guess: { slug: "poland", name: "Poland", values: {} }, results: {} }] },
         version: 1,

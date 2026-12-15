@@ -16,6 +16,8 @@ type ColumnSpec = {
 };
 
 const NAME_HEADER = "Name";
+/** Optional column with the legacy border image file name, e.g. `Polska.png`. */
+const IMAGE_HEADER = "url";
 const NONE_VALUE = "None";
 
 // Order follows the columns of the legacy Hoidle classic table.
@@ -41,6 +43,7 @@ export type CountryRow = {
   name: string;
   slug: string;
   attributes: Record<string, string | number | boolean | string[]>;
+  imageFile?: string;
 };
 
 export type ParsedCountries = {
@@ -88,7 +91,11 @@ export function parseCountriesCsv(text: string): ParsedCountries {
     for (const column of ATTRIBUTE_COLUMNS) {
       attributes[column.key] = parseValue(column, cell(column.header), lineNumber);
     }
-    countries.push({ name, slug, attributes });
+    const imageFile = columnIndex.has(IMAGE_HEADER) ? cell(IMAGE_HEADER) : "";
+    if (imageFile && !/^[^/\\]+\.(png|jpe?g|webp)$/i.test(imageFile)) {
+      throw new CsvParseError(`${IMAGE_HEADER} must be an image file name, got "${imageFile}"`, lineNumber);
+    }
+    countries.push({ name, slug, attributes, ...(imageFile && { imageFile }) });
   });
 
   if (countries.length === 0) throw new CsvParseError("CSV has no country rows");

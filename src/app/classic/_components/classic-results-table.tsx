@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import { formatAttributeValue, valueTextClass } from "@/features/game/attribute-format";
-import type { ClassicRow } from "@/features/game/stores/classic-game.store";
+import type { GuessRow } from "@/features/game/stores/daily-game.store";
 import { cn } from "@/lib/utils";
 import type { ClassicColumn, ComparisonResult } from "@/shared/guess.schema";
 
@@ -25,7 +25,7 @@ const RESULT_LABELS: Record<ComparisonResult, string> = {
 
 type ClassicResultsTableProps = {
   columns: readonly ClassicColumn[];
-  rows: readonly ClassicRow[];
+  rows: readonly GuessRow[];
   /** Row that plays the drop-in animation; `onRevealed` fires when its last cell lands. */
   animatingSlug: string | null;
   onRevealed: () => void;
@@ -78,7 +78,7 @@ export function ClassicResultsTable({
 }
 
 type ResultCellProps = {
-  row: ClassicRow;
+  row: GuessRow;
   column: ClassicColumn;
   animationDelayMs: number | null;
   onAnimationEnd?: () => void;

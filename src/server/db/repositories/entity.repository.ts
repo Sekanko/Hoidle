@@ -34,6 +34,8 @@ export interface EntityRepository {
   findBySlug(slug: string): Promise<EntityRecord | null>;
   /** Inserts new entities and refreshes name/attributes of existing ones matched by slug. */
   upsertBySlug(entities: readonly EntityUpsert[]): Promise<UpsertSummary>;
+  /** Resolves to `false` when no entity has the slug. */
+  setMedia(slug: string, media: EntityMedia): Promise<boolean>;
 }
 
 export function createMongoEntityRepository(): EntityRepository {
@@ -75,6 +77,16 @@ export function createMongoEntityRepository(): EntityRepository {
         { ordered: true, timestamps: false },
       );
       return { inserted: result.upsertedCount, updated: result.matchedCount };
+    },
+
+    async setMedia(slug, media) {
+      await connectToDatabase();
+      const result = await EntityModel.updateOne(
+        { slug },
+        { $set: { media } },
+        { runValidators: true },
+      );
+      return result.matchedCount > 0;
     },
   };
 }

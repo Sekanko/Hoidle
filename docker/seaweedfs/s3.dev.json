@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "hoi4dle-dev",
+      "credentials": [
+        {
+          "accessKey": "hoi4dle-dev",
+          "secretKey": "hoi4dle-dev-secret-change-me"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

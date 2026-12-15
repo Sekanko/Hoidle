@@ -139,6 +139,10 @@ Do NOT hardcode game attributes in the database schema. Separate attribute defin
     - `storage/` – SeaweedFS S3 client wrapper and upload/fetch helpers.
     - `auth/` – `Auth.js` configuration and Spring Boot OAuth provider setup.
   - `src/shared/` – Isomorphic Zod schemas, DTO types, and constants shared safely between server and client.
+- **Outside `src/`:**
+  - `scripts/` – CLI entry points run with `tsx` (e.g. `seed.ts`, which upserts the catalog and uploads missing clue images).
+  - `data/` – Seed sources: `countries.csv` and the WebP clue images in `data/borders/`, matched by the CSV `url` column's base name.
+  - `docker/` – Config files mounted into the local `compose.yaml` services (e.g. dev-only SeaweedFS S3 credentials).
 
   ### 8. Development Workflow & Execution Protocol
 Do NOT generate the entire application or multiple unrelated features in a single response. Work strictly in **small, vertical increments** (one isolated module, service, or endpoint at a time) following this mandatory 5-step loop:

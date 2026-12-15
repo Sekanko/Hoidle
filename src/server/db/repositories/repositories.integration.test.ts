@@ -132,5 +132,30 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
     it("does nothing for an empty batch", async () => {
       await expect(entities.upsertBySlug([])).resolves.toEqual({ inserted: 0, updated: 0 });
     });
+
+    it("sets media and keeps it when the seed re-runs", async () => {
+      const media = { s3Key: "entities/abc.webp", cropFocus: { x: 0.25, y: 0.75, rotation: 0 } };
+      await entities.upsertBySlug([row("chile")]);
+
+      await expect(entities.setMedia("chile", media)).resolves.toBe(true);
+      await entities.upsertBySlug([row("chile", { name: "Chile" })]);
+
+      await expect(entities.findBySlug("chile")).resolves.toMatchObject({ name: "Chile", media });
+    });
+
+    it("reports a missing entity when setting media", async () => {
+      const media = { s3Key: "entities/abc.webp", cropFocus: { x: 0.5, y: 0.5, rotation: 0 } };
+
+      await expect(entities.setMedia("atlantis", media)).resolves.toBe(false);
+    });
+
+    it("rejects a crop focus outside the image", async () => {
+      await entities.upsertBySlug([row("chile")]);
+
+      await expect(
+        entities.setMedia("chile", { s3Key: "entities/abc.webp", cropFocus: { x: 1.5, y: 0.5, rotation: 0 } }),
+      ).rejects.toThrow();
+      await expect(entities.findBySlug("chile")).resolves.toMatchObject({ media: null });
+    });
   });
 });

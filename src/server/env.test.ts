@@ -46,6 +46,39 @@ describe("getServerEnv", () => {
     });
   });
 
+  describe("S3", () => {
+    it.each(["http://seaweedfs-s3:8333", "https://s3.example.com"])("accepts endpoint %s", (url) => {
+      expect(getServerEnv("S3_ENDPOINT", { S3_ENDPOINT: url })).toBe(url);
+    });
+
+    it.each(["seaweedfs:8333", "ftp://seaweedfs:8333", ""])("rejects endpoint %j", (url) => {
+      expect(() => getServerEnv("S3_ENDPOINT", { S3_ENDPOINT: url })).toThrow(
+        "Invalid server environment: S3_ENDPOINT must be an http(s) URL",
+      );
+    });
+
+    it("defaults the region", () => {
+      expect(getServerEnv("S3_REGION", {})).toBe("us-east-1");
+    });
+
+    it.each(["hoi4dle", "hoi4dle-media", "app.media-01"])("accepts bucket %s", (bucket) => {
+      expect(getServerEnv("S3_BUCKET_NAME", { S3_BUCKET_NAME: bucket })).toBe(bucket);
+    });
+
+    it.each(["Hoi4dle", "ab", "-hoi4dle", "hoi4dle_media"])("rejects bucket %j", (bucket) => {
+      expect(() => getServerEnv("S3_BUCKET_NAME", { S3_BUCKET_NAME: bucket })).toThrow(
+        /S3_BUCKET_NAME must be a valid S3 bucket name/,
+      );
+    });
+
+    it("requires credentials", () => {
+      expect(() => getServerEnv("S3_ACCESS_KEY_ID", {})).toThrow(/S3_ACCESS_KEY_ID is not set/);
+      expect(() => getServerEnv("S3_SECRET_ACCESS_KEY", { S3_SECRET_ACCESS_KEY: "" })).toThrow(
+        /S3_SECRET_ACCESS_KEY must not be empty/,
+      );
+    });
+  });
+
   it("validates only the requested variable", () => {
     expect(getServerEnv("MONGODB_URI", { MONGODB_URI: "mongodb://mongo/hoi4dle" })).toBe(
       "mongodb://mongo/hoi4dle",

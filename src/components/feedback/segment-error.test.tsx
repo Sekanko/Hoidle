@@ -2,13 +2,13 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import ClassicError from "./error";
+import { SegmentError } from "./segment-error";
 
-describe("ClassicError", () => {
+describe("SegmentError", () => {
   it("shows a generic message without leaking error details", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    render(<ClassicError error={new Error("connect ECONNREFUSED mongo:27017")} retry={vi.fn()} />);
+    render(<SegmentError error={new Error("connect ECONNREFUSED mongo:27017")} retry={vi.fn()} />);
 
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
     expect(screen.queryByText(/ECONNREFUSED/)).not.toBeInTheDocument();
@@ -17,7 +17,7 @@ describe("ClassicError", () => {
   it("retries the segment when the player asks to", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const retry = vi.fn();
-    render(<ClassicError error={new Error("boom")} retry={retry} />);
+    render(<SegmentError error={new Error("boom")} retry={retry} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 

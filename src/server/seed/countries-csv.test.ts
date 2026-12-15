@@ -47,9 +47,33 @@ describe("parseCountriesCsv", () => {
           formableNations: [],
           civilianFactories: 8,
         },
+        imageFile: "Czile.png",
       },
     ]);
   });
+
+  it("treats the image column as optional", () => {
+    const withoutImageColumn = [HEADER.replace(";url", ""), ROWS.chile.replace(";Czile.png", "")];
+
+    const [chile] = parseCountriesCsv(withoutImageColumn.join("\n")).countries;
+
+    expect(chile).not.toHaveProperty("imageFile");
+  });
+
+  it("accepts image names with spaces and diacritics", () => {
+    const row = ROWS.chile.replace("Czile.png", "Numero uno Bułgaria.png");
+
+    expect(parseCountriesCsv(csv(row)).countries[0].imageFile).toBe("Numero uno Bułgaria.png");
+  });
+
+  it.each(["../secret.png", "dir/Czile.png", "dir\\Czile.png", "Czile.gif", "Czile"])(
+    "rejects image name %j",
+    (fileName) => {
+      const error = parseError(csv(ROWS.chile.replace("Czile.png", fileName)));
+
+      expect(error.message).toBe(`Line 2: url must be an image file name, got "${fileName}"`);
+    },
+  );
 
   it('stores "None" lists as empty arrays', () => {
     const [afghanistan] = parseCountriesCsv(csv(ROWS.afghanistan)).countries;

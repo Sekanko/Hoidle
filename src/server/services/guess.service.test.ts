@@ -34,11 +34,18 @@ const POOL = ["chile", "peru", "australia", "bulgaria", "denmark", "estonia"].ma
   entity(slug),
 );
 
+function withMedia(record: EntityRecord): EntityRecord {
+  return { ...record, media: { s3Key: `entities/${record.slug}.webp`, cropFocus: { x: 0.5, y: 0.5, rotation: 0 } } };
+}
+
+const POOL_WITH_MEDIA = POOL.map(withMedia);
+
 function deps(pool: EntityRecord[] = POOL, now = NOW) {
   const entities: EntityRepository = {
     findActive: vi.fn().mockResolvedValue(pool),
     findBySlug: vi.fn(),
     upsertBySlug: vi.fn(),
+    setMedia: vi.fn(),
   };
   const gameConfig: GameConfigRepository = {
     getAttributes: vi.fn().mockResolvedValue(DEFINITIONS),
@@ -94,8 +101,8 @@ describe("submitGuess", () => {
   });
 
   it("checks borders guesses for correctness only, without loading attributes", async () => {
-    const target = targetFor("2026-07-01", "borders");
-    const dependencies = deps();
+    const target = targetFor("2026-07-01", "borders", POOL_WITH_MEDIA);
+    const dependencies = deps(POOL_WITH_MEDIA);
 
     const outcome = await submitGuess({ mode: "borders", slug: target.slug }, dependencies);
 
@@ -109,6 +116,34 @@ describe("submitGuess", () => {
       },
     });
     expect(dependencies.gameConfig.getAttributes).not.toHaveBeenCalled();
+  });
+
+  it("picks the borders answer only from entities that have an image", async () => {
+    const withImage = POOL.map((e, i) => (i % 2 === 0 ? withMedia(e) : e));
+    const imaged = withImage.filter((e) => e.media !== null);
+    const target = targetFor("2026-07-01", "borders", imaged);
+
+    const outcome = await submitGuess({ mode: "borders", slug: target.slug }, deps(withImage));
+    expect(outcome).toMatchObject({ ok: true, response: { correct: true } });
+
+    for (const { slug } of withImage.filter((e) => e.media === null)) {
+      const miss = await submitGuess({ mode: "borders", slug }, deps(withImage));
+      expect(miss).toMatchObject({ ok: true, response: { correct: false } });
+    }
+  });
+
+  it("still accepts borders guesses of entities without an image", async () => {
+    const pool = [withMedia(POOL[0]), ...POOL.slice(1)];
+
+    const outcome = await submitGuess({ mode: "borders", slug: POOL[1].slug }, deps(pool));
+
+    expect(outcome).toMatchObject({ ok: true, response: { correct: false } });
+  });
+
+  it("reports no borders puzzle when no entity has an image", async () => {
+    const outcome = await submitGuess({ mode: "borders", slug: POOL[0].slug }, deps());
+
+    expect(outcome).toEqual({ ok: false, code: "NO_PUZZLE" });
   });
 
   it("uses the Warsaw puzzle day, which starts before UTC midnight", async () => {

@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { postGuess } from "@/features/game/post-guess";
 import {
-  CLASSIC_STORAGE_KEY,
-  initialClassicGameState,
+  storageKeyFor,
+  initialDailyGameState,
   useClassicGameStore,
-} from "@/features/game/stores/classic-game.store";
+} from "@/features/game/stores/daily-game.store";
 import type { ClassicColumn, GuessOption, GuessResponse } from "@/shared/guess.schema";
 
 import { ClassicGame } from "./classic-game";
@@ -37,7 +37,7 @@ function guessResponse(slug: string, name: string, correct = false): GuessRespon
 
 function saveProgress(puzzleDate: string, responses: GuessResponse[]) {
   const rows = responses.map(({ correct, guess, results }) => ({ correct, guess, results }));
-  localStorage.setItem(CLASSIC_STORAGE_KEY, JSON.stringify({ state: { puzzleDate, rows }, version: 1 }));
+  localStorage.setItem(storageKeyFor("classic"), JSON.stringify({ state: { puzzleDate, rows }, version: 1 }));
 }
 
 async function renderGame() {
@@ -56,7 +56,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-14T12:00:00+01:00"));
   localStorage.clear();
-  useClassicGameStore.setState(initialClassicGameState);
+  useClassicGameStore.setState(initialDailyGameState);
 });
 
 afterEach(() => {

@@ -22,6 +22,7 @@ function fakeRepositories() {
     upsertBySlug: vi
       .fn()
       .mockImplementation(async (rows: EntityUpsert[]) => ({ inserted: rows.length, updated: 0 })),
+    setMedia: vi.fn(),
   };
   return { gameConfig, entities };
 }

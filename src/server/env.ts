@@ -7,6 +7,13 @@ const serverEnvSchema = z.object({
     .string()
     .regex(/^mongodb(\+srv)?:\/\/.+/, "must be a mongodb:// or mongodb+srv:// URI"),
   DAILY_SEED_SECRET: z.string().min(16, "must be at least 16 characters long"),
+  S3_ENDPOINT: z.url({ protocol: /^https?$/, error: "must be an http(s) URL" }),
+  S3_REGION: z.string().min(1).default("us-east-1"),
+  S3_ACCESS_KEY_ID: z.string().min(1, "must not be empty"),
+  S3_SECRET_ACCESS_KEY: z.string().min(1, "must not be empty"),
+  S3_BUCKET_NAME: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, "must be a valid S3 bucket name"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

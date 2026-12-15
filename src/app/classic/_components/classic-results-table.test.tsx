@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ClassicRow } from "@/features/game/stores/classic-game.store";
+import type { GuessRow } from "@/features/game/stores/daily-game.store";
 import type { ClassicColumn } from "@/shared/guess.schema";
 
 import { ClassicResultsTable } from "./classic-results-table";
@@ -12,7 +12,7 @@ const COLUMNS: ClassicColumn[] = [
   { key: "accessToTheSea", label: "Access To The Sea", type: "boolean" },
 ];
 
-const POLAND: ClassicRow = {
+const POLAND: GuessRow = {
   correct: false,
   guess: {
     slug: "poland",
@@ -22,7 +22,7 @@ const POLAND: ClassicRow = {
   results: { continents: "partial", stability: "higher", accessToTheSea: "exact" },
 };
 
-const GERMANY: ClassicRow = {
+const GERMANY: GuessRow = {
   correct: false,
   guess: { slug: "german-reich", name: "German Reich", values: { stability: 81 } },
   results: { stability: "lower" },

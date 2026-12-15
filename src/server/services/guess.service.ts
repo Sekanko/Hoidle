@@ -3,11 +3,10 @@ import "server-only";
 import type { AttributeDefinition } from "@/shared/game-config.schema";
 import type { GameMode } from "@/shared/game-modes";
 import type { AttributeValue, GuessRequest, GuessResponse } from "@/shared/guess.schema";
-import { getPuzzleDate } from "@/shared/puzzle-date";
 
 import type { EntityRecord, EntityRepository } from "../db/repositories/entity.repository";
 import type { GameConfigRepository } from "../db/repositories/game-config.repository";
-import { selectDailyEntity } from "./daily-selector.service";
+import { resolveDailyPuzzle } from "./daily-puzzle.service";
 import { evaluateGuess } from "./guess-comparator.service";
 
 export type GuessServiceDeps = {
@@ -30,16 +29,13 @@ export async function submitGuess(
   { mode, slug }: GuessRequest,
   { entities, gameConfig, secret, now }: GuessServiceDeps,
 ): Promise<GuessOutcome> {
-  const puzzleDate = getPuzzleDate(now);
-  const [pool, definitions] = await Promise.all([
-    entities.findActive(),
+  const [{ puzzleDate, pool, target }, definitions] = await Promise.all([
+    resolveDailyPuzzle(mode, { entities, secret, now }),
     definitionsFor(mode, gameConfig),
   ]);
 
   const guess = pool.find((entity) => entity.slug === slug);
   if (!guess || !isGuessable(guess)) return { ok: false, code: "UNKNOWN_ENTITY" };
-
-  const target = selectDailyEntity(pool, { puzzleDate, mode, secret });
   if (!target) return { ok: false, code: "NO_PUZZLE" };
 
   const { correct, results } = evaluateGuess(definitions, guess, target);

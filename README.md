@@ -1,34 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hoidle
 
-## Getting Started
+Daily Hearts of Iron IV guessing game (Classic and Borders modes) built with Next.js. The BFF lives in this app: Route Handlers under `src/app/api` talk to MongoDB and SeaweedFS (S3), and the daily answer never leaves the server.
 
-First, run the development server:
+## Local development
 
 ```bash
+cp .env.example .env.local   # then set DAILY_SEED_SECRET (openssl rand -hex 32)
+npm install
+npm run db:up                # MongoDB on 127.0.0.1:27017, SeaweedFS S3 on 127.0.0.1:8334
+npm run db:seed              # catalog from data/countries.csv + clue images from data/borders/
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The seed is idempotent: re-running it updates names and attributes but never replaces an image an entity already has.
 
-You can start editing the page by modifying `src/app/page.tsx`. The page auto-updates as you edit the file.
+## Checks
 
-## Learn More
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+Integration tests run only against real services:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+MONGODB_TEST_URI=mongodb://127.0.0.1:27017 S3_TEST_ENDPOINT=http://127.0.0.1:8334 npm test
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+They use a throwaway database (`hoi4dle-test-<pid>`, dropped afterwards) and a separate bucket (`hoi4dle-test-<pid>`).
