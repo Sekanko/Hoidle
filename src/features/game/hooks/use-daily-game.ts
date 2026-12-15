@@ -7,13 +7,17 @@ import type { GuessOption } from "@/shared/guess.schema";
 import { getPuzzleDate } from "@/shared/puzzle-date";
 
 import { postGuess } from "../post-guess";
-import { type DailyGameStore, selectHasWon } from "../stores/daily-game.store";
+import { createDailyGameStore, type DailyGameStore, selectHasWon } from "../stores/daily-game.store";
 
 /**
  * Shared game loop: restores saved progress after mount, clears it when the Warsaw day changes,
  * sends guesses to the BFF and tracks which new row is still animating in.
  */
-export function useDailyGame(mode: GameMode, store: DailyGameStore) {
+export function useDailyGame(mode: GameMode, guestStore: DailyGameStore, playerId?: string) {
+  const store = useMemo(
+    () => playerId ? createDailyGameStore(mode, playerId) : guestStore,
+    [mode, playerId, guestStore],
+  );
   const rows = store((state) => state.rows);
   const puzzleDate = store((state) => state.puzzleDate);
   const hasWon = store(selectHasWon);

@@ -20,13 +20,13 @@ type DailyGameActions = {
 
 export const initialDailyGameState: DailyGameState = { puzzleDate: null, rows: [] };
 
-export function storageKeyFor(mode: GameMode): string {
-  return `hoidle:${mode}`;
+export function storageKeyFor(mode: GameMode, playerId?: string): string {
+  return playerId ? `hoidle:${mode}:${playerId}` : `hoidle:${mode}`;
 }
 
 // skipHydration: the server renders an empty board, so localStorage is read only after mount
 // via `persist.rehydrate()` to avoid a hydration mismatch.
-export function createDailyGameStore(mode: GameMode) {
+export function createDailyGameStore(mode: GameMode, playerId?: string) {
   return create<DailyGameState & DailyGameActions>()(
     persist(
       (set) => ({
@@ -41,7 +41,7 @@ export function createDailyGameStore(mode: GameMode) {
           }),
       }),
       {
-        name: storageKeyFor(mode),
+        name: storageKeyFor(mode, playerId),
         version: 1,
         storage: createJSONStorage(() => localStorage),
         partialize: ({ puzzleDate, rows }) => ({ puzzleDate, rows }),

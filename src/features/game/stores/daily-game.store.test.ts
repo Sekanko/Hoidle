@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { GuessResponse } from "@/shared/guess.schema";
 
 import {
+  createDailyGameStore,
   storageKeyFor,
   initialDailyGameState,
   selectHasWon,
@@ -29,6 +30,20 @@ beforeEach(() => {
 });
 
 describe("useClassicGameStore", () => {
+  it("keeps guest and account boards separate on a shared device", async () => {
+    store().addGuess(response("chile", { correct: true }));
+    const first = createDailyGameStore("classic", "first");
+    await first.persist.rehydrate();
+    expect(first.getState().rows).toEqual([]);
+    first.getState().addGuess(response("poland"));
+    const other = createDailyGameStore("classic", "second");
+    await other.persist.rehydrate();
+    expect(other.getState().rows).toEqual([]);
+    const returning = createDailyGameStore("classic", "first");
+    await returning.persist.rehydrate();
+    expect(returning.getState().rows[0].guess.slug).toBe("poland");
+  });
+
   it("adds guesses newest first and records the puzzle day", () => {
     store().addGuess(response("poland"));
     store().addGuess(response("german-reich"));

@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-/** Auth.js names the cookie with the `__Secure-` prefix when served over https. */
-export const SESSION_COOKIE_NAMES = ["authjs.session-token", "__Secure-authjs.session-token"] as const;
+import { SESSION_COOKIE_NAMES } from "@/server/auth/session-cookie";
+
+export { SESSION_COOKIE_NAMES };
 
 /**
  * Optimistic gate only: sends visitors without a session cookie to sign in before admin routes render.

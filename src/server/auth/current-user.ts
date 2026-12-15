@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -9,6 +10,7 @@ import { getServerEnv } from "../env";
 import { resolveAccountAccess } from "./account-access.service";
 import { auth } from "./auth";
 import { createSekankoClient } from "./sekanko-oidc";
+import { SESSION_COOKIE_NAMES } from "./session-cookie";
 
 export type CurrentUser = {
   id: string;
@@ -24,6 +26,8 @@ export type CurrentUser = {
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // Auth.js generates random values before it reads the request, which prerendering refuses.
   await connection();
+  const cookieStore = await cookies();
+  if (!SESSION_COOKIE_NAMES.some((name) => cookieStore.has(name))) return null;
   const session = await auth();
   const user = session?.user;
   if (!user?.id) {

@@ -1,12 +1,16 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getCurrentUser } from "@/server/auth/current-user";
+import { recordGuess } from "@/server/db/repositories/results.repository";
 import { getServerEnv } from "@/server/env";
 import { submitGuess } from "@/server/services/guess.service";
 import type { GuessResponse } from "@/shared/guess.schema";
 
 import { POST } from "./route";
 
+vi.mock("@/server/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
+vi.mock("@/server/db/repositories/results.repository", () => ({ recordGuess: vi.fn() }));
 vi.mock("@/server/services/guess.service", () => ({ submitGuess: vi.fn() }));
 vi.mock("@/server/env", () => ({ getServerEnv: vi.fn() }));
 vi.mock("@/server/db/repositories/entity.repository", () => ({
@@ -33,6 +37,7 @@ function post(body: unknown): Request {
 
 describe("POST /api/game/guess", () => {
   beforeEach(() => {
+    vi.mocked(getCurrentUser).mockResolvedValue(null);
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
     vi.mocked(submitGuess).mockResolvedValue({ ok: true, response: RESPONSE });
   });
@@ -48,6 +53,26 @@ describe("POST /api/game/guess", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual(RESPONSE);
+    expect(recordGuess).not.toHaveBeenCalled();
+  });
+
+  it("records a signed-in player's verified guess, including misses", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: null, image: null, isAdmin: false });
+    const response = await POST(post({ mode: "classic", slug: "chile" }));
+    expect(response.status).toBe(200);
+    expect(recordGuess).toHaveBeenCalledWith("u1", "classic", RESPONSE);
+  });
+
+  it("allows retrying a winning guess when the save fails", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: null, image: null, isAdmin: false });
+    vi.mocked(submitGuess).mockResolvedValue({ ok: true, response: { ...RESPONSE, correct: true } });
+    vi.mocked(recordGuess).mockRejectedValueOnce(new Error("write failed"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect((await POST(post({ mode: "classic", slug: "chile" }))).status).toBe(500);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("passes the validated request, the secret and the current time to the service", async () => {
@@ -95,6 +120,7 @@ describe("POST /api/game/guess", () => {
     expect(response.status).toBe(status);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     await expect(response.json()).resolves.toMatchObject({ error: { code } });
+    expect(recordGuess).not.toHaveBeenCalled();
   });
 
   it.each([

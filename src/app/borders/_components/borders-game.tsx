@@ -17,11 +17,12 @@ const CLUE_WIDTH = 1200;
 const CLUE_HEIGHT = 514;
 
 type BordersGameProps = {
+  playerId?: string;
   options: GuessOption[];
 };
 
-export function BordersGame({ options }: BordersGameProps) {
-  const game = useDailyGame("borders", useBordersGameStore);
+export function BordersGame({ options, playerId }: BordersGameProps) {
+  const game = useDailyGame("borders", useBordersGameStore, playerId);
   const [failedClue, setFailedClue] = useState<string | null>(null);
   const clueSrc = game.puzzleDate ? clueImageUrl("borders", game.puzzleDate) : null;
 

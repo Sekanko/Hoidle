@@ -10,12 +10,13 @@ import type { ClassicColumn, GuessOption } from "@/shared/guess.schema";
 import { ClassicResultsTable } from "./classic-results-table";
 
 type ClassicGameProps = {
+  playerId?: string;
   columns: ClassicColumn[];
   options: GuessOption[];
 };
 
-export function ClassicGame({ columns, options }: ClassicGameProps) {
-  const game = useDailyGame("classic", useClassicGameStore);
+export function ClassicGame({ columns, options, playerId }: ClassicGameProps) {
+  const game = useDailyGame("classic", useClassicGameStore, playerId);
 
   return (
     <article className="flex w-full flex-col items-center">

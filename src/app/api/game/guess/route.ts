@@ -1,5 +1,7 @@
+import { getCurrentUser } from "@/server/auth/current-user";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
+import { recordGuess } from "@/server/db/repositories/results.repository";
 import { getServerEnv } from "@/server/env";
 import { submitGuess } from "@/server/services/guess.service";
 import {
@@ -30,6 +32,8 @@ export async function POST(request: Request): Promise<Response> {
       now: new Date(),
     });
     if (!outcome.ok) return errorResponse(outcome.code);
+    const user = await getCurrentUser();
+    if (user) await recordGuess(user.id, parsed.data.mode, outcome.response);
     return Response.json(outcome.response, { headers: NO_STORE });
   } catch (error) {
     console.error("Guess check failed", error);

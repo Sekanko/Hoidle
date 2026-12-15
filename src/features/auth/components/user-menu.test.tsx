@@ -38,7 +38,7 @@ describe("UserMenu", () => {
 
     const { container } = render(await UserMenu());
 
-    expect(screen.getByText("Sekanko")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sekanko" })).toHaveAttribute("href", "/profile");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     expect(container.querySelector("img")).toHaveAttribute("src", "https://cdn.discordapp.com/avatars/1/a.png");
   });

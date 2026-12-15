@@ -7,12 +7,17 @@ import { getClassicColumns, getGuessOptions } from "@/server/services/game-catal
 import ClassicPage from "./page";
 
 vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/server/auth/current-user", () => ({ getCurrentUser: async () => ({ id: "a" }) }));
 vi.mock("@/server/services/game-catalog.service", () => ({
   getClassicColumns: vi.fn().mockResolvedValue([{ key: "stability", label: "Stability", type: "number" }]),
   getGuessOptions: vi.fn().mockResolvedValue([{ slug: "poland", name: "Poland" }]),
 }));
 
 describe("ClassicPage", () => {
+  it("scopes the board to the current account", async () => {
+    expect((await ClassicPage()).props.playerId).toBe("a");
+  });
+
   it("waits for a request before reading the catalog", async () => {
     render(await ClassicPage());
 

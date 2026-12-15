@@ -6,6 +6,8 @@ import { resolveAccountAccess } from "./account-access.service";
 import { auth } from "./auth";
 import { getCurrentUser, requireAdmin, requireUser } from "./current-user";
 
+const hasCookie = vi.hoisted(() => vi.fn<() => boolean>());
+vi.mock("next/headers", () => ({ cookies: async () => ({ has: hasCookie }) }));
 vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
@@ -24,6 +26,7 @@ const SESSION = { expires: "2027-01-01", user: { id: "user-1", name: "Sekanko", 
 const signedIn = () => vi.mocked(auth).mockResolvedValue(SESSION as never);
 
 beforeEach(() => {
+  hasCookie.mockReturnValue(true);
   vi.stubEnv("AUTH_ADMIN_ROLE", "ROLE_HOIDLE_ADMIN");
 });
 
@@ -33,6 +36,12 @@ afterEach(() => {
 });
 
 describe("getCurrentUser", () => {
+  it("keeps guest play independent of Auth.js configuration without a session cookie", async () => {
+    hasCookie.mockReturnValue(false);
+    await expect(getCurrentUser()).resolves.toBeNull();
+    expect(auth).not.toHaveBeenCalled();
+  });
+
   it("returns null for guests without asking SekankoAuth", async () => {
     vi.mocked(auth).mockResolvedValue(null as never);
 
