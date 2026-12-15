@@ -70,9 +70,9 @@ describe("ClassicGame", () => {
     render(<ClassicGame columns={[]} options={OPTIONS} />);
     await act(async () => {});
     await userEvent.setup().type(screen.getByRole("combobox"), "pol{Enter}");
-    const guess = screen.queryByRole("listitem");
+    const guess = screen.getByRole("listitem");
     expect(guess).toHaveTextContent("Poland (correct)");
-    fireEvent.animationEnd(guess!);
+    fireEvent.animationEnd(guess);
     expect(screen.getByRole("heading", { name: "You win!" })).toBeInTheDocument();
   });
 
@@ -92,7 +92,7 @@ describe("ClassicGame", () => {
 
     await user.type(input, "germ{Enter}");
 
-    expect(postGuess).toHaveBeenCalledWith({ mode: "classic", slug: "german-reich" });
+    expect(postGuess).toHaveBeenCalledWith({ mode: "classic", slug: "german-reich", expectedPlayerId: null });
     const row = await screen.findByRole("row", { name: "German Reich" });
     expect(within(row).getAllByRole("cell").map((cell) => cell.dataset.result)).toEqual(["miss", "lower"]);
   });

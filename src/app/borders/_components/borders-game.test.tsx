@@ -75,7 +75,7 @@ describe("BordersGame", () => {
     await user.type(input, "pol{Enter}");
     await screen.findByText("Poland");
 
-    expect(postGuess).toHaveBeenNthCalledWith(1, { mode: "borders", slug: "chile" });
+    expect(postGuess).toHaveBeenNthCalledWith(1, { mode: "borders", slug: "chile", expectedPlayerId: null });
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Poland (wrong)",
       "Chile (wrong)",

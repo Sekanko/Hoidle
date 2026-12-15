@@ -58,10 +58,20 @@ describe("POST /api/game/guess", () => {
 
   it("records a signed-in player's verified guess, including misses", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: null, image: null, isAdmin: false });
-    const response = await POST(post({ mode: "classic", slug: "chile" }));
+    const response = await POST(post({ mode: "classic", slug: "chile", expectedPlayerId: "u1" }));
     expect(response.status).toBe(200);
     expect(recordGuess).toHaveBeenCalledWith("u1", "classic", RESPONSE);
   });
+
+  it.each([["u1", null], ["u1", "u2"], [null, "u1"]])(
+    "rejects a stale board after switching from %s to %s",
+    async (expectedPlayerId, id) => {
+      vi.mocked(getCurrentUser).mockResolvedValue(id ? { id, name: null, image: null, isAdmin: false } : null);
+      const response = await POST(post({ mode: "classic", slug: "chile", expectedPlayerId }));
+      expect(response.status).toBe(409);
+      expect(recordGuess).not.toHaveBeenCalled();
+    },
+  );
 
   it("allows retrying a winning guess when the save fails", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: null, image: null, isAdmin: false });

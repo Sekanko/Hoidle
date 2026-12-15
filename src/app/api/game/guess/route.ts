@@ -14,6 +14,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 const ERRORS: Record<GuessErrorCode, { status: number; message: string }> = {
   INVALID_REQUEST: { status: 400, message: "Expected { mode, slug } with a known mode." },
+  PLAYER_CHANGED: { status: 409, message: "Your account changed. Reload the page before guessing again." },
   UNKNOWN_ENTITY: { status: 422, message: "There is no such country to guess." },
   NO_PUZZLE: { status: 503, message: "Today's puzzle is not available yet." },
   INTERNAL: { status: 500, message: "Something went wrong while checking the guess." },
@@ -25,15 +26,19 @@ export async function POST(request: Request): Promise<Response> {
   if (!parsed.success) return errorResponse("INVALID_REQUEST");
 
   try {
-    const outcome = await submitGuess(parsed.data, {
+    const { expectedPlayerId, mode, slug } = parsed.data;
+    const user = await getCurrentUser();
+    if (expectedPlayerId !== undefined && expectedPlayerId !== (user?.id ?? null)) {
+      return errorResponse("PLAYER_CHANGED");
+    }
+    const outcome = await submitGuess({ mode, slug }, {
       entities: createMongoEntityRepository(),
       gameConfig: createMongoGameConfigRepository(),
       secret: getServerEnv("DAILY_SEED_SECRET"),
       now: new Date(),
     });
     if (!outcome.ok) return errorResponse(outcome.code);
-    const user = await getCurrentUser();
-    if (user) await recordGuess(user.id, parsed.data.mode, outcome.response);
+    if (user) await recordGuess(user.id, mode, outcome.response);
     return Response.json(outcome.response, { headers: NO_STORE });
   } catch (error) {
     console.error("Guess check failed", error);

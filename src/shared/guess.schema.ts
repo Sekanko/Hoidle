@@ -14,6 +14,8 @@ export type AttributeValue = string | number | boolean | string[];
 export const guessRequestSchema = z.strictObject({
   mode: z.enum(GAME_MODES),
   slug: z.string().max(120).regex(SLUG_PATTERN),
+  /** Detect stale tabs only. The server always derives ownership from the current session. */
+  expectedPlayerId: z.string().min(1).max(128).nullable().optional(),
 });
 
 export type GuessRequest = z.infer<typeof guessRequestSchema>;
@@ -27,7 +29,9 @@ export type GuessResponse = {
   results: Record<string, ComparisonResult>;
 };
 
-export const GUESS_ERROR_CODES = ["INVALID_REQUEST", "UNKNOWN_ENTITY", "NO_PUZZLE", "INTERNAL"] as const;
+export const GUESS_ERROR_CODES = [
+  "INVALID_REQUEST", "PLAYER_CHANGED", "UNKNOWN_ENTITY", "NO_PUZZLE", "INTERNAL",
+] as const;
 
 export type GuessErrorCode = (typeof GUESS_ERROR_CODES)[number];
 

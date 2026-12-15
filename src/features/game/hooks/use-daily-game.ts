@@ -54,7 +54,7 @@ export function useDailyGame(mode: GameMode, guestStore: DailyGameStore, playerI
     if (inFlight.current) return;
     inFlight.current = true;
     setError(null);
-    const result = await postGuess({ mode, slug: option.slug });
+    const result = await postGuess({ mode, slug: option.slug, expectedPlayerId: playerId ?? null });
     inFlight.current = false;
 
     if (!result.ok) {
