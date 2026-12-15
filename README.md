@@ -14,6 +14,19 @@ npm run dev
 
 The seed is idempotent: re-running it updates names and attributes but never replaces an image an entity already has.
 
+## Accounts
+
+Signing in goes through [SekankoAuth](../../SekankoAuth) (OIDC, authorization code + PKCE). Playing as a guest works without it. For local development, run SekankoAuth with its `local` profile on `http://localhost:8080`: `LocalDataInitializer` creates the `hoi4dle` client (secret `hoi4dle-secret`) and the test user `sekanko` / `1234`. Open the app on `localhost:3000` or `127.0.0.1:3000`, the only registered redirect URIs.
+
+The `AUTH_*` variables in `.env.example`:
+
+- `AUTH_SECRET`: at least 32 characters (`openssl rand -base64 32`).
+- `AUTH_SEKANKO_ISSUER`: must match the issuer SekankoAuth advertises exactly, and be reachable from the server.
+- `AUTH_SEKANKO_ID` / `AUTH_SEKANKO_SECRET`: the OAuth client.
+- `AUTH_ADMIN_ROLE`: the SekankoAuth role that grants admin access (default `ROLE_HOIDLE_ADMIN`).
+
+Sessions live in MongoDB; signing out ends the user's sessions on every device and their SekankoAuth session.
+
 ## Checks
 
 ```bash
@@ -29,4 +42,4 @@ Integration tests run only against real services:
 MONGODB_TEST_URI=mongodb://127.0.0.1:27017 S3_TEST_ENDPOINT=http://127.0.0.1:8334 npm test
 ```
 
-They use a throwaway database (`hoi4dle-test-<pid>`, dropped afterwards) and a separate bucket (`hoi4dle-test-<pid>`).
+They use throwaway databases (`hoi4dle-test-<pid>` and `hoi4dle-auth-test-<pid>`, dropped afterwards) and a separate bucket (`hoi4dle-test-<pid>`).

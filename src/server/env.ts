@@ -14,6 +14,12 @@ const serverEnvSchema = z.object({
   S3_BUCKET_NAME: z
     .string()
     .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, "must be a valid S3 bucket name"),
+  AUTH_SECRET: z.string().min(32, "must be at least 32 characters long"),
+  // Must equal the issuer advertised by SekankoAuth character for character (iss is compared verbatim).
+  AUTH_SEKANKO_ISSUER: z.url({ protocol: /^https?$/, error: "must be an http(s) URL" }),
+  AUTH_SEKANKO_ID: z.string().min(1, "must not be empty"),
+  AUTH_SEKANKO_SECRET: z.string().min(1, "must not be empty"),
+  AUTH_ADMIN_ROLE: z.string().min(1).default("ROLE_HOIDLE_ADMIN"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

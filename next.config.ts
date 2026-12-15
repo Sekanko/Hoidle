@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   typedRoutes: true,
+  images: {
+    // SekankoAuth builds avatar URLs from the linked Discord account.
+    remotePatterns: [{ protocol: "https", hostname: "cdn.discordapp.com", pathname: "/avatars/**" }],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

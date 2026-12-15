@@ -79,6 +79,37 @@ describe("getServerEnv", () => {
     });
   });
 
+  describe("auth", () => {
+    it("rejects a short AUTH_SECRET", () => {
+      expect(() => getServerEnv("AUTH_SECRET", { AUTH_SECRET: "short" })).toThrow(
+        "Invalid server environment: AUTH_SECRET must be at least 32 characters long",
+      );
+    });
+
+    it("keeps the issuer verbatim", () => {
+      expect(getServerEnv("AUTH_SEKANKO_ISSUER", { AUTH_SEKANKO_ISSUER: "http://localhost:8080" })).toBe(
+        "http://localhost:8080",
+      );
+    });
+
+    it("rejects an issuer that is not an http(s) URL", () => {
+      expect(() => getServerEnv("AUTH_SEKANKO_ISSUER", { AUTH_SEKANKO_ISSUER: "localhost:8080" })).toThrow(
+        /AUTH_SEKANKO_ISSUER must be an http\(s\) URL/,
+      );
+    });
+
+    it("requires client credentials", () => {
+      expect(() => getServerEnv("AUTH_SEKANKO_ID", {})).toThrow(/AUTH_SEKANKO_ID is not set/);
+      expect(() => getServerEnv("AUTH_SEKANKO_SECRET", { AUTH_SEKANKO_SECRET: "" })).toThrow(
+        /AUTH_SEKANKO_SECRET must not be empty/,
+      );
+    });
+
+    it("defaults the admin role to a Hoidle-specific one", () => {
+      expect(getServerEnv("AUTH_ADMIN_ROLE", {})).toBe("ROLE_HOIDLE_ADMIN");
+    });
+  });
+
   it("validates only the requested variable", () => {
     expect(getServerEnv("MONGODB_URI", { MONGODB_URI: "mongodb://mongo/hoi4dle" })).toBe(
       "mongodb://mongo/hoi4dle",
