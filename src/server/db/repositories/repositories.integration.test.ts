@@ -7,7 +7,14 @@ import type { AttributeDefinition } from "@/shared/game-config.schema";
 import { connectToDatabase, disconnectFromDatabase } from "../connection";
 import { EntityModel } from "../models/entity.model";
 import { GameConfigModel } from "../models/game-config.model";
-import { countryNameTaken, getStoredValues, listCountries, updateCountry } from "./admin.repository";
+import {
+  countryNameTaken,
+  getStoredValues,
+  insertCountry,
+  listCountries,
+  removeCountry,
+  updateCountry,
+} from "./admin.repository";
 import { createMongoEntityRepository, type EntityUpsert } from "./entity.repository";
 import { createMongoGameConfigRepository } from "./game-config.repository";
 
@@ -130,6 +137,17 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
         createdAt: published,
       });
       expect(await updateCountry("missing", "Missing", {})).toBe(false);
+    });
+
+    it("adds a country and deletes it together with its border image key", async () => {
+      await insertCountry({ name: "Atlantis", slug: "atlantis", attributes: { score: 1 }, publishedAt: published });
+      const media = { s3Key: "entities/atlantis.webp", cropFocus: { x: 0.5, y: 0.5, rotation: 0 } };
+      await entities.setMedia("atlantis", media);
+
+      expect(await listCountries()).toContainEqual({ name: "Atlantis", slug: "atlantis" });
+      expect(await removeCountry("atlantis")).toEqual({ mediaKey: media.s3Key });
+      expect(await entities.findBySlug("atlantis")).toBeNull();
+      expect(await removeCountry("atlantis")).toBeNull();
     });
 
     it("returns only active entities from findActive", async () => {

@@ -33,7 +33,7 @@ function setup(existing: EntityRecord[], files: Record<string, string>) {
     findBySlug: vi.fn(async (slug: string) => bySlug.get(slug) ?? null),
     setMedia: vi.fn().mockResolvedValue(true),
   };
-  const storage: ObjectStorage = { putObject: vi.fn(), getObject: vi.fn() };
+  const storage: ObjectStorage = { putObject: vi.fn(), getObject: vi.fn(), deleteObject: vi.fn() };
   const readImage = vi.fn(async (name: string) => (name in files ? Buffer.from(files[name]) : null));
   let counter = 0;
   const newKey = () => `entities/key-${++counter}.webp`;

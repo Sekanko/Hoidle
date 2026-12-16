@@ -5,9 +5,12 @@ export const label = "grid min-w-0 gap-1.5 text-sm font-medium text-white/85";
 export const primary = "h-10 bg-[#d9c698] px-4 text-[#242922] hover:bg-[#efdfba]";
 export const secondary = "h-10 bg-white/10 text-white hover:bg-white/20 hover:text-white";
 
-type Notice = { ok: boolean; message: string };
+type Notice = { ok: boolean; message: string; slug?: string };
 
-export function useCatalogForm(action: (data: FormData) => Promise<Notice>, onSaved?: () => void) {
+export function useCatalogForm(
+  action: (data: FormData) => Promise<Notice>,
+  onSaved?: (result: Notice) => void,
+) {
   const [pending, startTransition] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -16,7 +19,7 @@ export function useCatalogForm(action: (data: FormData) => Promise<Notice>, onSa
     startTransition(async () => {
       const result = await action(data);
       setNotice(result);
-      if (result.ok) onSaved?.();
+      if (result.ok) onSaved?.(result);
     });
   }
 

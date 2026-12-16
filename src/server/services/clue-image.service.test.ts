@@ -33,6 +33,7 @@ function deps(pool: EntityRecord[] = POOL, objects: Record<string, string> = {})
   const storage: ObjectStorage = {
     putObject: vi.fn(),
     getObject: vi.fn(async (key: string) => (key in objects ? Buffer.from(objects[key]) : null)),
+    deleteObject: vi.fn(),
   };
   return { entities, storage, secret: SECRET, now: NOW };
 }

@@ -9,6 +9,7 @@ import { attributeValueSchema } from "@/shared/admin.schema";
 
 import { ColumnEditor } from "./_components/column-editor";
 import { CountryEditor } from "./_components/country-editor";
+import { CountryList } from "./_components/country-list";
 
 export const metadata: Metadata = { title: "Country catalog | Hoidle", robots: { index: false } };
 
@@ -36,24 +37,29 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
         <p className="text-xs font-bold tracking-[0.2em] text-[#e4d3ab] uppercase">Administration</p>
         <h1 className="mt-1 text-3xl font-semibold sm:text-4xl">Country catalog</h1>
       </header>
-      <div className="grid items-start gap-5 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid items-stretch gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="relative lg:min-h-0">
+          <section className={`${card} flex flex-col lg:absolute lg:inset-0 lg:overflow-hidden`}>
+            <h2 className={`${heading} shrink-0`}><Globe aria-hidden />Countries</h2>
+            <CountryList countries={countries} selected={record?.slug} />
+          </section>
+        </div>
         <section className={card}>
-          <h2 className={heading}><Globe aria-hidden />Countries</h2>
           {record ? (
             <CountryEditor
               key={record.slug}
-              countries={countries}
               country={{ slug: record.slug, name: record.name }}
               values={values}
               columns={columns}
+              hasImage={record.media !== null}
             />
-          ) : <p className="text-white/75">No countries available.</p>}
-        </section>
-        <section className={card}>
-          <h2 className={heading}><Columns3 aria-hidden />Classic columns</h2>
-          <ColumnEditor columns={columns} />
+          ) : <p className="text-white/75">Add a country to start editing it.</p>}
         </section>
       </div>
+      <section className={`${card} mt-5`}>
+        <h2 className={heading}><Columns3 aria-hidden />Columns</h2>
+        <ColumnEditor columns={columns} />
+      </section>
     </div>
   );
 }

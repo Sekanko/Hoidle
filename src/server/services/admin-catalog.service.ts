@@ -9,8 +9,28 @@ import {
 } from "@/shared/admin.schema";
 import type { AttributeDefinition } from "@/shared/game-config.schema";
 import type { AttributeValue } from "@/shared/guess.schema";
+import { slugify } from "@/shared/slug";
 
 import { getStoredValues } from "../db/repositories/admin.repository";
+
+export function defaultAttributes(columns: readonly AttributeDefinition[]): Record<string, AttributeValue> {
+  return Object.fromEntries(columns.map((column) => {
+    if (column.type === "number") return [column.key, 0];
+    if (column.type === "boolean") return [column.key, false];
+    if (column.type === "array") return [column.key, []];
+    return [column.key, column.options?.[0] ?? "—"];
+  }));
+}
+
+export async function chooseSlug(name: string, taken: (slug: string) => Promise<boolean>) {
+  const base = slugify(name) || "country";
+  if (!(await taken(base))) return base;
+  for (let suffix = 2; suffix < 1000; suffix += 1) {
+    const candidate = `${base}-${suffix}`;
+    if (!(await taken(candidate))) return candidate;
+  }
+  throw new Error(`Could not choose a slug for ${name}`);
+}
 
 function fields(data: FormData) {
   const entries = new Map<string, string>();

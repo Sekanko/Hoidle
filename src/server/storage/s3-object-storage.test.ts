@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   NoSuchKey,
@@ -52,6 +53,21 @@ describe("createS3ObjectStorage", () => {
     const [command] = client.send.mock.calls[0];
     expect(command).toBeInstanceOf(GetObjectCommand);
     expect((command as GetObjectCommand).input).toEqual({ Bucket: "hoi4dle", Key: "entities/a.webp" });
+  });
+
+  it("deletes an object and ignores one that is already gone", async () => {
+    const present = setup(() => ({}));
+    await present.storage.deleteObject("entities/a.webp");
+    expect(present.client.send.mock.calls[0][0]).toBeInstanceOf(DeleteObjectCommand);
+    expect((present.client.send.mock.calls[0][0] as DeleteObjectCommand).input).toEqual({
+      Bucket: "hoi4dle",
+      Key: "entities/a.webp",
+    });
+
+    const absent = setup(() => {
+      throw missing(NoSuchKey);
+    });
+    await expect(absent.storage.deleteObject("entities/missing.webp")).resolves.toBeUndefined();
   });
 
   it("resolves to null for a missing key", async () => {

@@ -10,15 +10,20 @@ import { createMongoGameConfigRepository } from "@/server/db/repositories/game-c
 import { changeColumn, saveCountry } from "./actions";
 import AdminPage from "./page";
 
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+const { replace, refresh } = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh }) }));
 vi.mock("@/server/auth/current-user", () => ({ requireAdmin: vi.fn() }));
 vi.mock("@/server/db/repositories/admin.repository", () => ({ listCountries: vi.fn() }));
 vi.mock("@/server/db/repositories/game-config.repository", () => ({
   createMongoGameConfigRepository: vi.fn(),
 }));
 vi.mock("@/server/db/repositories/entity.repository", () => ({ createMongoEntityRepository: vi.fn() }));
-vi.mock("./actions", () => ({ saveCountry: vi.fn(), changeColumn: vi.fn() }));
+vi.mock("./actions", () => ({
+  saveCountry: vi.fn(),
+  changeColumn: vi.fn(),
+  createCountry: vi.fn(),
+  deleteCountry: vi.fn(),
+}));
 
 const countries = [{ name: "France", slug: "france" }, { name: "Poland", slug: "poland" }];
 const findBySlug = vi.fn(async (slug: string) => ({
@@ -67,7 +72,15 @@ describe("AdminPage", () => {
     expect(screen.getByLabelText("Score")).toHaveValue(0);
     expect(screen.getByLabelText("Coast")).toHaveValue("false");
     expect(document.body.innerHTML).not.toMatch(/Private|private-key/);
-    await user.selectOptions(screen.getByLabelText("Select country"), "france");
+    expect(screen.getByRole("img", { name: "Current border image" })).toHaveAttribute(
+      "src",
+      "/api/admin/countries/poland/image",
+    );
+    expect(screen.getByRole("heading", { name: "Columns" })).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Search countries" }), "pol");
+    expect(screen.queryByRole("button", { name: /^France/ })).not.toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox", { name: "Search countries" }));
+    await user.click(screen.getByRole("button", { name: /^France/ }));
     expect(replace).toHaveBeenCalledWith("/admin?country=france", { scroll: false });
   });
 
@@ -102,6 +115,7 @@ describe("AdminPage", () => {
     await renderPage();
     expect(findBySlug).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Save country" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("New country")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add column" })).toBeEnabled();
   });
 

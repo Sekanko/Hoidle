@@ -9,16 +9,24 @@ import { EntityModel } from "@/server/db/models/entity.model";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
 import { parseCountriesCsv } from "@/server/seed/countries-csv";
 import { CATALOG_CACHE_TAGS } from "@/server/services/game-catalog.service";
+import { createS3ObjectStorage } from "@/server/storage/s3-object-storage";
 import type { AttributeDefinition } from "@/shared/game-config.schema";
 
-import { changeColumn, saveCountry } from "./actions";
+import { changeColumn, createCountry, deleteCountry, saveCountry } from "./actions";
 
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 vi.mock("@/server/auth/current-user", () => ({ requireAdmin: vi.fn() }));
 vi.mock("@/server/db/connection", () => ({ connectToDatabase: vi.fn() }));
 vi.mock("@/server/db/models/entity.model", () => ({
-  EntityModel: { updateOne: vi.fn(), find: vi.fn(), exists: vi.fn() },
+  EntityModel: {
+    updateOne: vi.fn(),
+    find: vi.fn(),
+    exists: vi.fn(),
+    create: vi.fn(),
+    findOneAndDelete: vi.fn(),
+  },
 }));
+vi.mock("@/server/storage/s3-object-storage", () => ({ createS3ObjectStorage: vi.fn() }));
 vi.mock("@/server/db/repositories/game-config.repository", () => ({
   createMongoGameConfigRepository: vi.fn(),
 }));
@@ -53,12 +61,18 @@ beforeEach(() => {
   config.getAttributes.mockResolvedValue(columns);
   vi.mocked(EntityModel.exists).mockReturnValue({ collation: async () => null } as never);
   vi.mocked(EntityModel.updateOne).mockResolvedValue({ matchedCount: 1 } as never);
+  vi.mocked(EntityModel.exists).mockImplementation((() => {
+    const query = Promise.resolve(null);
+    return Object.assign(query, { collation: async () => null });
+  }) as never);
   storedValues([]);
 });
 
 describe("admin actions", () => {
   it.each([
     { name: "saveCountry", action: saveCountry },
+    { name: "createCountry", action: createCountry },
+    { name: "deleteCountry", action: () => deleteCountry("chile") },
     { name: "changeColumn", action: changeColumn },
   ])("guards $name before catalog access", async ({ action }) => {
     vi.mocked(requireAdmin).mockRejectedValueOnce(new Error("NEXT_NOT_FOUND"));
@@ -67,6 +81,8 @@ describe("admin actions", () => {
     expect(config.getAttributes).not.toHaveBeenCalled();
     expect(EntityModel.find).not.toHaveBeenCalled();
     expect(EntityModel.updateOne).not.toHaveBeenCalled();
+    expect(EntityModel.create).not.toHaveBeenCalled();
+    expect(EntityModel.findOneAndDelete).not.toHaveBeenCalled();
     expect(config.saveAttributes).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
   });
@@ -74,7 +90,10 @@ describe("admin actions", () => {
 
 describe("saveCountry", () => {
   it("rejects an ambiguous name before modifying a country", async () => {
-    vi.mocked(EntityModel.exists).mockReturnValue({ collation: async () => ({ _id: "other" }) } as never);
+    vi.mocked(EntityModel.exists).mockImplementation((() => {
+      const query = Promise.resolve(null);
+      return Object.assign(query, { collation: async () => ({ _id: "other" }) });
+    }) as never);
     expect(await saveCountry(form(country))).toMatchObject({ ok: false });
     expect(EntityModel.updateOne).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
@@ -119,6 +138,36 @@ describe("saveCountry", () => {
     expect(await saveCountry(form({ ...country, [key]: value }))).toMatchObject({ ok: false });
     expect(EntityModel.updateOne).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
+  });
+
+  it("adds a country with valid defaults and skips a slug that is already used", async () => {
+    vi.mocked(EntityModel.exists).mockImplementation(((filter: { slug?: string }) => {
+      const query = Promise.resolve(filter.slug === "italy" ? { _id: "taken" } : null);
+      return Object.assign(query, { collation: async () => null });
+    }) as never);
+
+    expect(await createCountry(form({ name: " Italy " }))).toMatchObject({ ok: true, slug: "italy-2" });
+    expect(EntityModel.create).toHaveBeenCalledWith(expect.objectContaining({
+      name: "Italy",
+      slug: "italy-2",
+      isActive: true,
+      media: null,
+      attributes: { side: "A", groups: [], score: 0, coast: false },
+      publishedAt: expect.any(Date),
+    }));
+    expect(updateTag).toHaveBeenCalledWith(CATALOG_CACHE_TAGS.entities);
+  });
+
+  it("deletes the country and its border image", async () => {
+    const storage = { deleteObject: vi.fn().mockResolvedValue(undefined) };
+    vi.mocked(createS3ObjectStorage).mockReturnValue(storage as never);
+    vi.mocked(EntityModel.findOneAndDelete).mockReturnValue({
+      lean: async () => ({ media: { s3Key: "entities/italy.webp" } }),
+    } as never);
+
+    expect(await deleteCountry("italy")).toMatchObject({ ok: true });
+    expect(storage.deleteObject).toHaveBeenCalledWith("entities/italy.webp");
+    expect(updateTag).toHaveBeenCalledWith(CATALOG_CACHE_TAGS.entities);
   });
 
   it("does not insert a missing country or report success", async () => {

@@ -8,7 +8,10 @@ import { EntityModel } from "../models/entity.model";
 export async function listCountries(): Promise<GuessOption[]> {
   await connectToDatabase();
   // Include unpublished countries. A rename should not change the default selection.
-  const rows = await EntityModel.find({}, { name: 1, slug: 1, _id: 0 }).sort({ slug: 1 }).lean();
+  const rows = await EntityModel.find({}, { name: 1, slug: 1, _id: 0 })
+    .collation({ locale: "en", strength: 2 })
+    .sort({ name: 1 })
+    .lean();
   return rows.map(({ name, slug }) => ({ name, slug }));
 }
 
@@ -17,6 +20,29 @@ export async function countryNameTaken(slug: string, name: string) {
   const match = await EntityModel.exists({ name, slug: { $ne: slug } })
     .collation({ locale: "en", strength: 2 });
   return Boolean(match);
+}
+
+export async function insertCountry(input: {
+  name: string;
+  slug: string;
+  attributes: Record<string, AttributeValue>;
+  publishedAt: Date;
+}) {
+  await connectToDatabase();
+  await EntityModel.create({ ...input, isActive: true, media: null });
+}
+
+export async function slugTaken(slug: string) {
+  await connectToDatabase();
+  return Boolean(await EntityModel.exists({ slug }));
+}
+
+/** Returns the removed border image key, or `null` when the country did not exist. */
+export async function removeCountry(slug: string): Promise<{ mediaKey: string | null } | null> {
+  await connectToDatabase();
+  const document = await EntityModel.findOneAndDelete({ slug }).lean();
+  if (!document) return null;
+  return { mediaKey: document.media?.s3Key ?? null };
 }
 
 export async function updateCountry(

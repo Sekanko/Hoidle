@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
   NoSuchKey,
@@ -47,6 +48,15 @@ export function createS3ObjectStorage(
       await client.send(
         new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
       );
+    },
+
+    async deleteObject(key) {
+      try {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      } catch (error) {
+        if (error instanceof NoSuchKey) return;
+        throw error;
+      }
     },
 
     async getObject(key) {

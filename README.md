@@ -33,9 +33,11 @@ Click your name to open `/profile`. Signed-in guesses are recorded in `game_resu
 The first win per mode and Warsaw day fixes the attempt count. Winning either mode extends the
 streak once per day; missing a whole day breaks it. Guest boards are local and are not imported.
 
-Users with `AUTH_ADMIN_ROLE` can open `/admin` from their profile. Choose an existing country to
-edit its name and values, or edit the Classic columns. Hiding a column keeps its values. To bring
-it back, add the same key with the original type and compatible options.
+Users with `AUTH_ADMIN_ROLE` can open `/admin` from their profile. Add, search, edit, or delete
+countries, replace a border image, and manage the shared columns used by every mode. Hiding a
+column keeps its values. To bring it back, add the same key with the original type and compatible
+options. A country added today can be guessed immediately, but it cannot be a daily answer until
+the next Warsaw day.
 
 **Re-running `npm run db:seed` replaces column definitions and seeded countries' names and
 attributes from the CSV.** It is not needed after editing the catalog.
