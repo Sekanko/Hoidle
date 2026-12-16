@@ -1,46 +1,61 @@
 # Hoidle
 
-Daily Hearts of Iron IV guessing game (Classic and Borders modes) built with Next.js. The BFF lives in this app: Route Handlers under `src/app/api` talk to MongoDB and SeaweedFS (S3), and the daily answer never leaves the server.
+Daily Hearts of Iron IV guessing game with Classic and Borders modes. The Next.js app is the backend for the browser: it keeps the daily answer on the server and stores signed-in progress in MongoDB. Border images live in S3-compatible object storage.
+
+Playing does not require an account. Sign-in is optional and uses an external OpenID Connect provider.
 
 ## Local development
 
+Requires Node.js, npm, and Docker.
+
 ```bash
-cp .env.example .env.local   # then set DAILY_SEED_SECRET (openssl rand -hex 32)
+cp .env.example .env.local
 npm install
-npm run db:up                # MongoDB on 127.0.0.1:27017, SeaweedFS S3 on 127.0.0.1:8334
-npm run db:seed              # catalog from data/countries.csv + clue images from data/borders/
+npm run db:up
+npm run db:seed
 npm run dev
 ```
 
-The seed is idempotent: re-running it updates names and attributes but never replaces an image an entity already has.
+Generate `DAILY_SEED_SECRET` and `AUTH_SECRET` before the first run (`openssl rand -hex 32`). Put them only in `.env.local`. Changing `DAILY_SEED_SECRET` changes every daily answer, including today's.
+
+`npm run db:up` starts local MongoDB and object storage. `npm run db:seed` loads the country catalog from `data/countries.csv` and border images from `data/borders/`. The seed is idempotent for images: a later run does not replace an image an entity already has.
+
+**Re-running `npm run db:seed` does replace column definitions and the names and attributes of seeded countries.** Skip it after those have been edited in the admin panel.
+
+The values in `.env.example` are for a machine that is not exposed to a network. Do not reuse them in any shared or production environment, and do not commit `.env.local`.
 
 ## Accounts
 
-Signing in goes through [SekankoAuth](../../SekankoAuth) (OIDC, authorization code + PKCE). Playing as a guest works without it. For local development, run SekankoAuth with its `local` profile on `http://localhost:8080`: `LocalDataInitializer` creates the `hoi4dle` client (secret `hoi4dle-secret`) and the test user `sekanko` / `1234`. Open the app on `localhost:3000` or `127.0.0.1:3000`, the only registered redirect URIs.
+Sign-in uses the authorization code flow with PKCE against the configured OpenID Connect issuer (`AUTH_SEKANKO_*` in `.env.example`). The issuer URL must match the provider's discovery document exactly and must be reachable from this server. For local development, run the identity provider on the issuer URL from `.env.example` and open Hoidle on an origin that provider already allows as a redirect target.
 
-The `AUTH_*` variables in `.env.example`:
+Sessions last 30 days and are stored on the server. The browser receives only an opaque session cookie. Signing out ends that user's sessions in this app and at the identity provider.
 
-- `AUTH_SECRET`: at least 32 characters (`openssl rand -base64 32`).
-- `AUTH_SEKANKO_ISSUER`: must match the issuer SekankoAuth advertises exactly, and be reachable from the server.
-- `AUTH_SEKANKO_ID` / `AUTH_SEKANKO_SECRET`: the OAuth client.
-- `AUTH_ADMIN_ROLE`: the SekankoAuth role that grants admin access (default `ROLE_HOIDLE_ADMIN`).
+Admin access is a role assigned by the identity provider. Which role counts as admin is selected with `AUTH_ADMIN_ROLE`. Signed-in admins can open the admin panel from their profile to add, search, edit, and delete countries, replace a border image, and manage the columns shared by every mode. Hiding a column keeps its stored values. Restoring it requires the same key, the original type, and compatible options. A country added today can be guessed immediately, but it cannot be the daily answer until the next day in Europe/Warsaw.
 
-Sessions live in MongoDB; signing out ends the user's sessions on every device and their SekankoAuth session.
+## Browser storage
 
-## Profiles and country catalog
+Hoidle does not use analytics or third-party cookies. Guests get no cookies.
 
-Click your name to open `/profile`. Signed-in guesses are recorded in `game_results` in MongoDB.
-The first win per mode and Warsaw day fixes the attempt count. Winning either mode extends the
-streak once per day; missing a whole day breaks it. Guest boards are local and are not imported.
+Auth.js sets the cookies below. On HTTPS the names gain a `__Secure-` prefix, except the CSRF cookie, which uses `__Host-`. All of them are `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS. JavaScript on the page cannot read them.
 
-Users with `AUTH_ADMIN_ROLE` can open `/admin` from their profile. Add, search, edit, or delete
-countries, replace a border image, and manage the shared columns used by every mode. Hiding a
-column keeps its values. To bring it back, add the same key with the original type and compatible
-options. A country added today can be guessed immediately, but it cannot be a daily answer until
-the next Warsaw day.
+| Cookie | When it is set | Purpose |
+| --- | --- | --- |
+| `authjs.session-token` | While signed in, for 30 days | Identifies the server-side session |
+| `authjs.callback-url` | During sign-in | Remembers where to return |
+| `authjs.csrf-token` | During sign-in | CSRF protection for the sign-in request |
+| `authjs.pkce.code_verifier` | During sign-in, at most 15 minutes | PKCE code verifier |
+| `authjs.state` | During sign-in, at most 15 minutes | OAuth state |
+| `authjs.nonce` | During sign-in | OpenID Connect nonce |
 
-**Re-running `npm run db:seed` replaces column definitions and seeded countries' names and
-attributes from the CSV.** It is not needed after editing the catalog.
+The sign-in cookies are removed when the flow finishes.
+
+On the first visit a dialog asks the player to accept these necessary cookies. That choice is stored in `localStorage` under `hoidle:cookie-consent` and is not itself a cookie. The page stays behind the dialog until it is accepted.
+
+The current puzzle board is kept in `localStorage`, not in a cookie. Guests use `hoidle:classic` and `hoidle:borders`. A signed-in player uses a separate key per mode that includes their account id, so a guest board and an account board do not overwrite each other. Guest boards stay on that browser and are not copied to an account. Clearing site data removes them.
+
+## Profiles
+
+The signed-in name in the header links to the profile. Wins are stored per account, mode, and Warsaw day. The first win of a mode on a given day fixes that mode's attempt count. A win in either mode extends the streak once that day. Missing a full Warsaw day resets the current streak. The longest streak is kept.
 
 ## Checks
 
@@ -51,10 +66,10 @@ npm run lint
 npm run build
 ```
 
-Integration tests run only against real services:
+Integration tests run only when real local services are provided:
 
 ```bash
 MONGODB_TEST_URI=mongodb://127.0.0.1:27017 S3_TEST_ENDPOINT=http://127.0.0.1:8334 npm test
 ```
 
-They use throwaway databases (`hoi4dle-test-<pid>`, `hoi4dle-auth-test-<pid>` and `hoi4dle-results-test-<uuid>`, dropped afterwards) and a separate bucket (`hoi4dle-test-<pid>`).
+Those tests create temporary databases and a temporary bucket, then delete them.

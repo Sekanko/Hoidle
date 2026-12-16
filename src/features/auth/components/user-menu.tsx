@@ -1,3 +1,4 @@
+import { LogOut } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
@@ -6,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/server/auth/current-user";
 
 import { signOutAction } from "../actions";
-import { AUTH_BUTTON_CLASS } from "./auth-button-class";
 import { SignInForm } from "./sign-in-form";
 
 /** Reads the session, so it must render behind a `<Suspense>` boundary. */
@@ -39,8 +39,15 @@ export async function UserMenu() {
         <span className="max-w-32 truncate">{user.name ?? "Player"}</span>
       </Link>
       <form action={signOutAction}>
-        <Button type="submit" variant="outline" className={AUTH_BUTTON_CLASS}>
-          Sign out
+        <Button
+          type="submit"
+          variant="ghost"
+          size="icon"
+          aria-label="Sign out"
+          title="Sign out"
+          className="text-white hover:bg-transparent hover:text-red-500"
+        >
+          <LogOut aria-hidden className="size-5" />
         </Button>
       </form>
     </div>

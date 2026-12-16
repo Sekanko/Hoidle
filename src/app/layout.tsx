@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { PageBackground } from "@/components/layout/page-background";
 import { SiteHeader } from "@/components/layout/site-header";
+import { CookieConsent } from "@/features/cookies/cookie-consent";
 
 import "./globals.css";
 
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex flex-1 flex-col items-center px-4 text-center">
           {children}
         </main>
+        <CookieConsent />
       </body>
     </html>
   );
