@@ -1,32 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { AUTH_BUTTON_CLASS } from "@/features/auth/components/auth-button-class";
 
-import { acceptNecessaryCookies, hasNecessaryCookieConsent } from "./consent";
+import {
+  acceptNecessaryCookies,
+  consentGrantedOnServer,
+  hasNecessaryCookieConsent,
+  subscribeCookieConsent,
+} from "./consent";
 
 /** Blocks the page until the visitor accepts the cookies required to sign in. */
 export function CookieConsent() {
-  const [open, setOpen] = useState(false);
+  const accepted = useSyncExternalStore(
+    subscribeCookieConsent,
+    hasNecessaryCookieConsent,
+    consentGrantedOnServer,
+  );
   const acceptRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setOpen(!hasNecessaryCookieConsent());
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
+    if (accepted) return;
     acceptRef.current?.focus();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previous;
     };
-  }, [open]);
+  }, [accepted]);
 
-  if (!open) return null;
+  if (accepted) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
@@ -54,7 +59,7 @@ export function CookieConsent() {
             variant="outline"
             className={AUTH_BUTTON_CLASS}
             onClick={() => {
-              if (acceptNecessaryCookies()) setOpen(false);
+              acceptNecessaryCookies();
             }}
           >
             Accept

@@ -1,0 +1,59 @@
+# The app and its own MongoDB. Caddy and the shared SeaweedFS stay on EDGE_NETWORK.
+# The app is published only on the host loopback, and as the DNS name "hoidle" on that network.
+
+name: hoidle
+
+services:
+  app:
+    build: .
+    image: hoidle
+    restart: unless-stopped
+    env_file: .env.production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${HOIDLE_PORT:-3000}:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      internal: {}
+      edge:
+        aliases:
+          - hoidle
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  internal:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?Set EDGE_NETWORK to the Docker network shared by Caddy and SeaweedFS}
+
+volumes:
+  mongo-data:

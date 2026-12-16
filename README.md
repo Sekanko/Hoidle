@@ -24,6 +24,33 @@ Generate `DAILY_SEED_SECRET` and `AUTH_SECRET` before the first run (`openssl ra
 
 The values in `.env.example` are for a machine that is not exposed to a network. Do not reuse them in any shared or production environment, and do not commit `.env.local`.
 
+## Production
+
+The server runs Caddy in front of this app and one SeaweedFS instance for every application. This repository ships the app and its own MongoDB. It does not ship Caddy or SeaweedFS.
+
+```bash
+cp .env.production.example .env.production   # then set the secrets and the real issuer
+EDGE_NETWORK=web docker compose -f compose.prod.yaml up -d --build
+```
+
+`EDGE_NETWORK` is the Docker network that Caddy and the shared SeaweedFS already use. The app joins it under the name `hoidle` and also listens on `127.0.0.1:3000` of the host. Nothing else is published outside the host.
+
+Caddy on the host:
+
+```
+hoidle.example.com {
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Caddy on the same Docker network uses `reverse_proxy hoidle:3000`. The public `https://` origin has to be a redirect URI in the identity provider. `GET /api/health` returns `ok` and does not touch the database or storage.
+
+In `.env.production`, `MONGODB_URI` is `mongodb://mongo:27017/hoi4dle` and `S3_ENDPOINT` is the shared gateway as seen from that network, for example `http://seaweedfs:8333`. Create a bucket and an access key used only by this app. If SeaweedFS is reachable on the host rather than by that name, point `S3_ENDPOINT` at `http://host.docker.internal:8333`.
+
+Seed the catalog once from a checkout on the server, using addresses that the host can reach (the published MongoDB port and the SeaweedFS port on the host). Do not run the seed again after editing countries in the admin panel.
+
+Generate new `DAILY_SEED_SECRET` and `AUTH_SECRET` values. Do not copy the local client secret or the local storage key.
+
 ## Accounts
 
 Sign-in uses the authorization code flow with PKCE against the configured OpenID Connect issuer (`AUTH_SEKANKO_*` in `.env.example`). The issuer URL must match the provider's discovery document exactly and must be reachable from this server. For local development, run the identity provider on the issuer URL from `.env.example` and open Hoidle on an origin that provider already allows as a redirect target.
