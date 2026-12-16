@@ -168,6 +168,28 @@ describe.skipIf(!testUri)("Mongo auth repository (integration)", () => {
       await expect(repository.findSessionAndUser("c")).resolves.not.toBeNull();
     });
 
+    it("removes one linked player and leaves the other", async () => {
+      const { user } = await linkedUser();
+      const other = await repository.createUser({ name: "Other", image: null });
+      await repository.linkAccount({
+        provider: "sekanko",
+        providerAccountId: "sub-2",
+        userId: other.id,
+        tokens: tokens(),
+      });
+      await repository.createSession("gone", { userId: user.id, expires });
+      await repository.createSession("kept", { userId: other.id, expires });
+
+      await expect(repository.findUserIdByAccount(IDENTITY)).resolves.toBe(user.id);
+      await repository.deleteUserRecords(user.id);
+
+      await expect(repository.findUserIdByAccount(IDENTITY)).resolves.toBeNull();
+      await expect(repository.findUser(user.id)).resolves.toBeNull();
+      await expect(repository.findSessionAndUser("gone")).resolves.toBeNull();
+      await expect(repository.findUser(other.id)).resolves.toEqual(other);
+      await expect(repository.findSessionAndUser("kept")).resolves.not.toBeNull();
+    });
+
     it("lets MongoDB remove expired sessions", async () => {
       const indexes = await AuthSessionModel.collection.indexes();
 

@@ -3,6 +3,7 @@ import "server-only";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 
+import { verifyAccountDeletionSet } from "./account-deletion-event";
 import { getServerEnv } from "../env";
 
 export type SekankoConfig = {
@@ -64,6 +65,8 @@ export type SekankoClient = {
   /** RFC 7009: SekankoAuth answers 200 for unknown tokens too, so only transport errors reject. */
   revokeRefreshToken(refreshToken: string): Promise<void>;
   endSessionUrl(params: { idToken: string; postLogoutRedirectUri: string }): Promise<string | null>;
+  /** Verifies a pushed account-deletion Security Event Token against this client's issuer and id. */
+  verifyAccountDeletion(token: string): Promise<{ subject: string; jti: string }>;
 };
 
 type Deps = {
@@ -135,6 +138,14 @@ export function createSekankoClient(
       if (!response.ok) {
         throw new Error(`SekankoAuth revocation endpoint answered ${response.status}`);
       }
+    },
+
+    async verifyAccountDeletion(token) {
+      return verifyAccountDeletionSet(token, {
+        issuer: config.issuer,
+        audience: config.clientId,
+        keys: await signingKeys(),
+      });
     },
 
     async endSessionUrl({ idToken, postLogoutRedirectUri }) {

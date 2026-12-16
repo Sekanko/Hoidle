@@ -39,6 +39,11 @@ export async function recordGuess(
   );
 }
 
+export async function deleteResultsOfUser(userId: string): Promise<void> {
+  await connectToDatabase();
+  await GameResultModel.deleteMany({ userId });
+}
+
 export async function listWins(userId: string): Promise<Win[]> {
   await connectToDatabase();
   return GameResultModel.aggregate<Win>([

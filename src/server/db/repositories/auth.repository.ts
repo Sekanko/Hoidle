@@ -56,6 +56,13 @@ export interface AuthRepository {
   updateSessionExpiry(sessionToken: string, expires: Date): Promise<StoredSession | null>;
   deleteSession(sessionToken: string): Promise<void>;
   deleteSessionsOfUser(userId: string): Promise<void>;
+  /** The local user id linked to this provider account, or null when this app has no such account. */
+  findUserIdByAccount(identity: ProviderIdentity): Promise<string | null>;
+  /**
+   * Removes every session, the user and every linked provider account. The accounts go last: until then a retried
+   * deletion can still find the user by its provider account.
+   */
+  deleteUserRecords(userId: string): Promise<void>;
 }
 
 export function hashSessionToken(sessionToken: string): string {
@@ -186,6 +193,19 @@ export function createMongoAuthRepository(): AuthRepository {
       if (!isValidObjectId(userId)) return;
       await connectToDatabase();
       await AuthSessionModel.deleteMany({ userId });
+    },
+
+    async findUserIdByAccount({ provider, providerAccountId }) {
+      await connectToDatabase();
+      const account = await AuthAccountModel.findOne({ provider, providerAccountId }, { userId: 1 }).lean();
+      return account ? account.userId.toString() : null;
+    },
+
+    async deleteUserRecords(userId) {
+      if (!isValidObjectId(userId)) return;
+      await connectToDatabase();
+      await Promise.all([AuthSessionModel.deleteMany({ userId }), UserModel.deleteOne({ _id: userId })]);
+      await AuthAccountModel.deleteMany({ userId });
     },
   };
 }

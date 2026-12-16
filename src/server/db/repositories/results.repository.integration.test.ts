@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { connectToDatabase, disconnectFromDatabase } from "../connection";
-import { listWins, recordGuess } from "./results.repository";
+import { deleteResultsOfUser, listWins, recordGuess } from "./results.repository";
 
 const testUri = process.env.MONGODB_TEST_URI;
 
@@ -49,5 +49,15 @@ describe.skipIf(!testUri)("account results in MongoDB", () => {
       { puzzleDate: "2026-12-14", mode: "classic", attempts: 1 },
     ]);
     expect(await listWins("c")).toEqual([]);
+  });
+
+  it("deletes one account's results and leaves the other", async () => {
+    await recordGuess("b", "classic", win);
+    await recordGuess("c", "classic", win);
+
+    await deleteResultsOfUser("b");
+
+    expect(await listWins("b")).toEqual([]);
+    expect(await listWins("c")).toEqual([{ puzzleDate: day, mode: "classic", attempts: 1 }]);
   });
 });

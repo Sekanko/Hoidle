@@ -57,6 +57,8 @@ Sign-in uses the authorization code flow with PKCE against the configured OpenID
 
 Sessions last 30 days and are stored on the server. The browser receives only an opaque session cookie. Signing out ends that user's sessions in this app and at the identity provider.
 
+When the identity provider deletes an account, it POSTs a Security Event Token to `/api/auth/account-deleted`. Register that path on this app's public origin as the client's account-deletion notification address. Hoidle checks the signature, issuer, audience and event, refuses a token that carries a `nonce`, then deletes that player's profile, sessions and saved results. A repeated notice is accepted and changes nothing.
+
 Admin access is a role assigned by the identity provider. Which role counts as admin is selected with `AUTH_ADMIN_ROLE`. Signed-in admins can open the admin panel from their profile to add, search, edit, and delete countries, replace a border image, and manage the columns shared by every mode. Hiding a column keeps its stored values. Restoring it requires the same key, the original type, and compatible options. A country added today can be guessed immediately, but it cannot be the daily answer until the next day in Europe/Warsaw.
 
 ## Browser storage

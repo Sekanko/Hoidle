@@ -36,6 +36,8 @@ function fakeRepository(): Mocked<AuthRepository> {
     updateSessionExpiry: vi.fn(async () => null),
     deleteSession: vi.fn(async () => {}),
     deleteSessionsOfUser: vi.fn(async () => {}),
+    findUserIdByAccount: vi.fn(async () => USER.id),
+    deleteUserRecords: vi.fn(async () => {}),
   };
 }
 
