@@ -7,6 +7,13 @@ export const ACCOUNT_DELETED_EVENT = "https://schemas.sekankodev.pl/secevent/acc
 
 const SET_TYPE = "secevent+jwt";
 
+/**
+ * SekankoAuth signs a fresh token (new `iat`, same `jti`) for every delivery attempt, so a legitimate
+ * retry is always recent. Anything older is a replay.
+ */
+export const MAX_SET_AGE_SECONDS = 10 * 60;
+const MAX_CLOCK_SKEW_SECONDS = 60;
+
 export class AccountDeletionRejected extends Error {
   constructor(reason: string) {
     super(`Rejected account deletion event: ${reason}`);
@@ -17,11 +24,12 @@ export class AccountDeletionRejected extends Error {
 /**
  * A signed Security Event Token (RFC 8417) for one deleted account.
  * An access token or ID token signed by the same key is not accepted: the header type must be
- * `secevent+jwt`, `events` must name this deletion, and a `nonce` claim is refused.
+ * `secevent+jwt`, `events` must name this deletion, a `nonce` claim is refused,
+ * and `iat` must be present and recent.
  */
 export async function verifyAccountDeletionSet(
   token: string,
-  options: { issuer: string; audience: string; keys: JWTVerifyGetKey },
+  options: { issuer: string; audience: string; keys: JWTVerifyGetKey; now?: Date },
 ): Promise<{ subject: string; jti: string }> {
   const header = decodeProtectedHeader(token);
   if (header.typ !== SET_TYPE) {
@@ -35,6 +43,13 @@ export async function verifyAccountDeletionSet(
     typ: SET_TYPE,
   });
 
+  const nowSeconds = Math.floor((options.now ?? new Date()).getTime() / 1000);
+  if (typeof payload.iat !== "number") {
+    throw new AccountDeletionRejected("the token has no issue time");
+  }
+  if (payload.iat < nowSeconds - MAX_SET_AGE_SECONDS || payload.iat > nowSeconds + MAX_CLOCK_SKEW_SECONDS) {
+    throw new AccountDeletionRejected("the token was not issued recently");
+  }
   if ("nonce" in payload) {
     throw new AccountDeletionRejected("a security event must not carry a nonce");
   }

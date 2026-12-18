@@ -65,4 +65,38 @@ describe("verifyAccountDeletionSet", () => {
   ])("rejects %s", async (_, sign) => {
     await expect(verifyAccountDeletionSet(await sign(), options())).rejects.toThrow();
   });
+
+  describe("iat freshness", () => {
+    const at = (offsetSeconds: number) => new Date(Date.now() + offsetSeconds * 1000);
+
+    it("accepts a token issued a few minutes ago", async () => {
+      await expect(
+        verifyAccountDeletionSet(await token(), { ...options(), now: at(5 * 60) }),
+      ).resolves.toMatchObject({ subject: SUBJECT });
+    });
+
+    it("rejects a token older than the replay window", async () => {
+      await expect(
+        verifyAccountDeletionSet(await token(), { ...options(), now: at(11 * 60) }),
+      ).rejects.toThrow("not issued recently");
+    });
+
+    it("rejects a token issued in the future", async () => {
+      await expect(
+        verifyAccountDeletionSet(await token(), { ...options(), now: at(-5 * 60) }),
+      ).rejects.toThrow("not issued recently");
+    });
+
+    it("rejects a token without iat", async () => {
+      const withoutIat = await new SignJWT({ events: { [ACCOUNT_DELETED_EVENT]: {} } })
+        .setProtectedHeader({ alg: "RS256", kid: "k1", typ: "secevent+jwt" })
+        .setIssuer(ISSUER)
+        .setAudience(AUDIENCE)
+        .setSubject(SUBJECT)
+        .setJti("notice-1")
+        .sign(signingKey);
+
+      await expect(verifyAccountDeletionSet(withoutIat, options())).rejects.toThrow("no issue time");
+    });
+  });
 });

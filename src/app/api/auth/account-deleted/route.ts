@@ -1,11 +1,19 @@
 import { eraseDeletedAccount } from "@/server/auth/erase-deleted-account";
 import { createSekankoClient } from "@/server/auth/sekanko-oidc";
+import {
+  markSecurityEventProcessed,
+  wasSecurityEventProcessed,
+} from "@/server/db/repositories/security-event.repository";
+import { enforceRateLimit, RATE_LIMITS } from "@/server/rate-limit";
 
 const SECEVENT = "application/secevent+jwt";
 const MAX_TOKEN_LENGTH = 20_000;
 
 /** Receives SekankoAuth's push notice that an account was deleted (RFC 8935). */
 export async function POST(request: Request): Promise<Response> {
+  const limited = enforceRateLimit(request, RATE_LIMITS.accountDeleted);
+  if (limited) return limited;
+
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== SECEVENT) {
     return reject(415);
   }
@@ -15,15 +23,20 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let subject: string;
+  let jti: string;
   try {
-    subject = (await createSekankoClient().verifyAccountDeletion(token)).subject;
+    ({ subject, jti } = await createSekankoClient().verifyAccountDeletion(token));
   } catch (error) {
     console.error("Rejected an account deletion notice", error);
     return reject(401);
   }
 
   try {
-    await eraseDeletedAccount(subject);
+    // Erasing is idempotent, so a replayed notice gets the same answer without being processed again.
+    if (!(await wasSecurityEventProcessed(jti))) {
+      await eraseDeletedAccount(subject);
+      await markSecurityEventProcessed(jti);
+    }
   } catch (error) {
     console.error("Could not erase a deleted account", error);
     return reject(500);

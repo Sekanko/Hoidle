@@ -1,5 +1,9 @@
 # The app and its own MongoDB. Caddy and the shared SeaweedFS stay on EDGE_NETWORK.
 # The app is published only on the host loopback, and as the DNS name "hoidle" on that network.
+# MongoDB is reachable only on the internal network and requires authentication. To seed from the host,
+# add compose.seed.yaml (see README). Run every command with --env-file .env.production so that the
+# ${...} values below are filled in:
+#   docker compose --env-file .env.production -f compose.prod.yaml up -d --build
 
 name: hoidle
 
@@ -35,12 +39,16 @@ services:
       start_period: 15s
 
   mongo:
-    image: mongo:8
+    image: mongo:8.3
     restart: unless-stopped
+    # MONGO_INITDB_* only creates the root user in an EMPTY data volume. An existing deployment must
+    # create the user first: see docs/mongodb-auth-migration.md. --auth makes the check explicit.
+    command: ["--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
     volumes:
       - mongo-data:/data/db
-    ports:
-      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     networks:
       - internal
     healthcheck:
@@ -48,6 +56,40 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Daily gzip mongodump archive into ./backups (a host directory: `mkdir -m 700 backups` before the first `up`).
+  # An archive is written to a .tmp file and renamed only when mongodump succeeded. Archives older than
+  # BACKUP_RETENTION_DAYS are deleted after each run. Copy them off the server too (docs/backups.md).
+  backup:
+    image: mongo:8.3
+    restart: unless-stopped
+    environment:
+      MONGO_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME}
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+    networks:
+      - internal
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        umask 077
+        while true; do
+          f=/backups/hoi4dle-$$(date -u +%Y%m%d-%H%M%S).archive.gz
+          if mongodump --quiet --host mongo --username "$$MONGO_ROOT_USERNAME" --password "$$MONGO_ROOT_PASSWORD" \
+               --authenticationDatabase admin --db hoi4dle --archive="$$f.tmp" --gzip; then
+            mv "$$f.tmp" "$$f" && echo "backup ok: $$f"
+          else
+            echo "backup FAILED" >&2
+          fi
+          find /backups -name '*.tmp' -delete
+          find /backups -name 'hoi4dle-*.archive.gz' -mtime +$$BACKUP_RETENTION_DAYS -delete
+          sleep 86400
+        done
 
 networks:
   internal:

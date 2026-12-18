@@ -10,6 +10,8 @@ import { SLUG_PATTERN } from "@/shared/slug";
 
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const MAX_BYTES = 8_000_000;
+// Multipart framing around the file; lets us refuse an oversized body before buffering it.
+const MULTIPART_OVERHEAD_BYTES = 100_000;
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -30,6 +32,9 @@ export async function POST(request: Request, { params }: Context) {
   await requireAdmin();
   const { slug } = await params;
   if (!SLUG_PATTERN.test(slug)) return json(404, "This country does not exist.");
+
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (declaredLength > MAX_BYTES + MULTIPART_OVERHEAD_BYTES) return json(413, "Images must be 8 MB or smaller.");
 
   const file = (await request.formData()).get("image");
   if (!(file instanceof File) || file.size === 0) return json(400, "Choose an image to upload.");

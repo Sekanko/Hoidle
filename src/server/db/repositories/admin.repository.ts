@@ -4,6 +4,7 @@ import type { AttributeValue, GuessOption } from "@/shared/guess.schema";
 
 import { connectToDatabase } from "../connection";
 import { EntityModel } from "../models/entity.model";
+import { invalidateActiveEntitiesCache } from "./entity.repository";
 
 export async function listCountries(): Promise<GuessOption[]> {
   await connectToDatabase();
@@ -30,6 +31,7 @@ export async function insertCountry(input: {
 }) {
   await connectToDatabase();
   await EntityModel.create({ ...input, isActive: true, media: null });
+  invalidateActiveEntitiesCache();
 }
 
 export async function slugTaken(slug: string) {
@@ -41,6 +43,7 @@ export async function slugTaken(slug: string) {
 export async function removeCountry(slug: string): Promise<{ mediaKey: string | null } | null> {
   await connectToDatabase();
   const document = await EntityModel.findOneAndDelete({ slug }).lean();
+  invalidateActiveEntitiesCache();
   if (!document) return null;
   return { mediaKey: document.media?.s3Key ?? null };
 }
@@ -58,6 +61,7 @@ export async function updateCountry(
     { $set: { name, ...Object.fromEntries(fields) } },
     { runValidators: true },
   );
+  invalidateActiveEntitiesCache();
   return result.matchedCount > 0;
 }
 

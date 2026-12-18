@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/server/auth/current-user";
+import { isAllowedAvatarUrl } from "@/shared/avatar-url";
 
 import { signOutAction } from "../actions";
 import { SignInForm } from "./sign-in-form";
@@ -33,7 +34,7 @@ export async function UserMenu() {
         title="View profile"
         className="flex min-w-0 items-center gap-2 rounded-sm underline-offset-4 hover:underline"
       >
-        {user.image && (
+        {isAllowedAvatarUrl(user.image) && (
           <Image src={user.image} alt="" width={32} height={32} className="size-8 rounded-full" />
         )}
         <span className="max-w-32 truncate">{user.name ?? "Player"}</span>

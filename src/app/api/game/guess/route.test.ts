@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentUser } from "@/server/auth/current-user";
 import { recordGuess } from "@/server/db/repositories/results.repository";
 import { getServerEnv } from "@/server/env";
+import { resetRateLimitersForTests } from "@/server/rate-limit";
 import { submitGuess } from "@/server/services/guess.service";
 import type { GuessResponse } from "@/shared/guess.schema";
 
@@ -37,6 +38,7 @@ function post(body: unknown): Request {
 
 describe("POST /api/game/guess", () => {
   beforeEach(() => {
+    resetRateLimitersForTests();
     vi.mocked(getCurrentUser).mockResolvedValue(null);
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
     vi.mocked(submitGuess).mockResolvedValue({ ok: true, response: RESPONSE });
@@ -45,6 +47,14 @@ describe("POST /api/game/guess", () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.useRealTimers();
+  });
+
+  it("answers 429 with Retry-After once a client exceeds the limit", async () => {
+    let last = await POST(post({ mode: "classic", slug: "chile" }));
+    for (let i = 0; i < 60; i += 1) last = await POST(post({ mode: "classic", slug: "chile" }));
+
+    expect(last.status).toBe(429);
+    expect(Number(last.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 
   it("returns the guess result without allowing caching", async () => {

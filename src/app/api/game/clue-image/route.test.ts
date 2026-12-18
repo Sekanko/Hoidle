@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getServerEnv } from "@/server/env";
+import { resetRateLimitersForTests } from "@/server/rate-limit";
 import { getClueImage } from "@/server/services/clue-image.service";
 
 import { GET } from "./route";
@@ -27,6 +28,7 @@ function expectNoStore(response: Response) {
 
 describe("GET /api/game/clue-image", () => {
   beforeEach(() => {
+    resetRateLimitersForTests();
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
     vi.mocked(getClueImage).mockResolvedValue({ ok: true, image: Buffer.from("webp-bytes") });
   });
@@ -94,5 +96,14 @@ describe("GET /api/game/clue-image", () => {
       expectNoStore(response);
       expect(await response.text()).not.toMatch(/seaweedfs|entities\//);
     }
+  });
+
+  it("answers 429 with Retry-After once a client exceeds the limit", async () => {
+    vi.mocked(getClueImage).mockResolvedValue({ ok: true, image: Buffer.from("x") });
+    let last = await GET(get("?mode=borders"));
+    for (let i = 0; i < 30; i += 1) last = await GET(get("?mode=borders"));
+
+    expect(last.status).toBe(429);
+    expect(Number(last.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 });

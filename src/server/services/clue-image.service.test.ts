@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EntityRecord, EntityRepository } from "../db/repositories/entity.repository";
 import type { ObjectStorage } from "../storage/object-storage";
-import { getClueImage } from "./clue-image.service";
+import { clearClueImageCache, getClueImage } from "./clue-image.service";
 import { selectDailyEntity } from "./daily-selector.service";
 
 vi.mock("./image-processor.service", () => ({
@@ -39,6 +39,41 @@ function deps(pool: EntityRecord[] = POOL, objects: Record<string, string> = {})
 }
 
 describe("getClueImage", () => {
+  beforeEach(() => clearClueImageCache());
+
+  it("renders once and serves repeated requests of the same day from memory", async () => {
+    const target = selectDailyEntity(POOL, { puzzleDate: "2026-07-01", mode: "borders", secret: SECRET })!;
+    const dependencies = deps(POOL, { [target.media!.s3Key]: "image-bytes" });
+
+    await getClueImage("borders", dependencies);
+    const second = await getClueImage("borders", dependencies);
+
+    expect(second).toEqual({ ok: true, image: Buffer.from("clue:image-bytes") });
+    expect(dependencies.storage.getObject).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reuse a render on another day", async () => {
+    const target = selectDailyEntity(POOL, { puzzleDate: "2026-07-01", mode: "borders", secret: SECRET })!;
+    const dependencies = deps(POOL, { [target.media!.s3Key]: "image-bytes" });
+    await getClueImage("borders", dependencies);
+
+    await getClueImage("borders", { ...dependencies, now: new Date("2026-07-02T10:00:00Z") });
+
+    expect(dependencies.storage.getObject).toHaveBeenCalledTimes(2);
+  });
+
+  it("serves the new image after an admin replaces it", async () => {
+    const target = selectDailyEntity(POOL, { puzzleDate: "2026-07-01", mode: "borders", secret: SECRET })!;
+    await getClueImage("borders", deps(POOL, { [target.media!.s3Key]: "old-bytes" }));
+
+    const replaced = POOL.map((entry) =>
+      entry.slug === target.slug ? { ...entry, media: { ...entry.media!, s3Key: "entities/new.webp" } } : entry,
+    );
+    const outcome = await getClueImage("borders", deps(replaced, { "entities/new.webp": "new-bytes" }));
+
+    expect(outcome).toEqual({ ok: true, image: Buffer.from("clue:new-bytes") });
+  });
+
   it("renders the stored image of today's borders target", async () => {
     const target = selectDailyEntity(POOL, { puzzleDate: "2026-07-01", mode: "borders", secret: SECRET })!;
     const dependencies = deps(POOL, { [target.media!.s3Key]: "image-bytes" });

@@ -3,6 +3,7 @@ import { createMongoEntityRepository } from "@/server/db/repositories/entity.rep
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
 import { recordGuess } from "@/server/db/repositories/results.repository";
 import { getServerEnv } from "@/server/env";
+import { enforceRateLimit, RATE_LIMITS } from "@/server/rate-limit";
 import { submitGuess } from "@/server/services/guess.service";
 import {
   type GuessErrorCode,
@@ -21,6 +22,9 @@ const ERRORS: Record<GuessErrorCode, { status: number; message: string }> = {
 };
 
 export async function POST(request: Request): Promise<Response> {
+  const limited = enforceRateLimit(request, RATE_LIMITS.guess);
+  if (limited) return limited;
+
   const body: unknown = await request.json().catch(() => undefined);
   const parsed = guessRequestSchema.safeParse(body);
   if (!parsed.success) return errorResponse("INVALID_REQUEST");

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
 import { getServerEnv } from "@/server/env";
+import { enforceRateLimit, RATE_LIMITS } from "@/server/rate-limit";
 import { getClueImage } from "@/server/services/clue-image.service";
 import { WEBP_CONTENT_TYPE } from "@/server/services/image-processor.service";
 import { createS3ObjectStorage } from "@/server/storage/s3-object-storage";
@@ -11,6 +12,9 @@ import { clueImageQuerySchema } from "@/shared/clue-image.schema";
 const NO_STORE = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
 export async function GET(request: NextRequest): Promise<Response> {
+  const limited = enforceRateLimit(request, RATE_LIMITS.clueImage);
+  if (limited) return limited;
+
   const parsed = clueImageQuerySchema.safeParse({
     mode: request.nextUrl.searchParams.get("mode") ?? undefined,
   });

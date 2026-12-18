@@ -19,6 +19,8 @@ describe("profileToUser", () => {
       "https://cdn.discordapp.com/avatars/1/a.png",
     );
     expect(profileToUser({ sub: "1" }).image).toBeNull();
+    expect(profileToUser({ sub: "1", picture: "https://evil.example/a.png" }).image).toBeNull();
+    expect(profileToUser({ sub: "1", picture: "http://cdn.discordapp.com/avatars/1/a.png" }).image).toBeNull();
   });
 });
 

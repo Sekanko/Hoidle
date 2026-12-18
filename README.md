@@ -30,8 +30,13 @@ The server runs Caddy in front of this app and one SeaweedFS instance for every 
 
 ```bash
 cp .env.production.example .env.production   # then set the secrets and the real issuer
-EDGE_NETWORK=web docker compose -f compose.prod.yaml up -d --build
+mkdir -m 700 backups
+EDGE_NETWORK=web docker compose --env-file .env.production -f compose.prod.yaml up -d --build
 ```
+
+Pass `--env-file .env.production` to every `docker compose -f compose.prod.yaml` command: Compose reads the `${...}` values (MongoDB credentials, `EDGE_NETWORK`) from it, and `env_file` alone only feeds the containers.
+
+**Updating a deployment that already runs without MongoDB credentials:** follow [docs/mongodb-auth-migration.md](docs/mongodb-auth-migration.md) before redeploying. The credentials in `compose.prod.yaml` only take effect on an empty data volume.
 
 `EDGE_NETWORK` is the Docker network that Caddy and the shared SeaweedFS already use. The app joins it under the name `hoidle` and also listens on `127.0.0.1:3000` of the host. Nothing else is published outside the host.
 
@@ -39,15 +44,28 @@ Caddy on the host:
 
 ```
 hoidle.example.com {
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:3000
 }
 ```
 
+The app sets the other security headers itself (see `next.config.ts`); HSTS belongs here, at the TLS terminator. Caddy replaces any client-supplied `X-Forwarded-For`, and the app's rate limiter relies on that header's first hop, so keep Caddy as the only way in. Set `AUTH_URL` in `.env.production` to the public `https://` origin.
+
 Caddy on the same Docker network uses `reverse_proxy hoidle:3000`. The public `https://` origin has to be a redirect URI in the identity provider. `GET /api/health` returns `ok` and does not touch the database or storage.
 
-In `.env.production`, `MONGODB_URI` is `mongodb://mongo:27017/hoi4dle` and `S3_ENDPOINT` is the shared gateway as seen from that network, for example `http://seaweedfs:8333`. Create a bucket and an access key used only by this app. If SeaweedFS is reachable on the host rather than by that name, point `S3_ENDPOINT` at `http://host.docker.internal:8333`.
+In `.env.production`, `MONGODB_URI` is `mongodb://<user>:<password>@mongo:27017/hoi4dle?authSource=admin` (the user and password are `MONGO_ROOT_USERNAME` and `MONGO_ROOT_PASSWORD`) and `S3_ENDPOINT` is the shared gateway as seen from that network, for example `http://seaweedfs:8333`. Create a bucket and an access key used only by this app. If SeaweedFS is reachable on the host rather than by that name, point `S3_ENDPOINT` at `http://host.docker.internal:8333`.
 
-Seed the catalog once from a checkout on the server, using addresses that the host can reach (the published MongoDB port and the SeaweedFS port on the host). Do not run the seed again after editing countries in the admin panel.
+MongoDB is not published on the host. To seed the catalog once from a checkout on the server, temporarily publish it on the loopback with the overlay file, run the seed with `MONGODB_URI` including the credentials and `authSource=admin` and the SeaweedFS address the host can reach, then redeploy without the overlay:
+
+```bash
+docker compose --env-file .env.production -f compose.prod.yaml -f compose.seed.yaml up -d mongo
+npm run db:seed          # with MONGODB_URI=mongodb://user:password@127.0.0.1:27017/hoi4dle?authSource=admin
+docker compose --env-file .env.production -f compose.prod.yaml up -d mongo
+```
+
+Do not run the seed again after editing countries in the admin panel.
+
+Backups, restore and off-site copies are described in [docs/backups.md](docs/backups.md).
 
 Generate new `DAILY_SEED_SECRET` and `AUTH_SECRET` values. Do not copy the local client secret or the local storage key.
 

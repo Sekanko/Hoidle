@@ -17,6 +17,8 @@ const serverEnvSchema = z.object({
   AUTH_SECRET: z.string().min(32, "must be at least 32 characters long"),
   // Must equal the issuer advertised by SekankoAuth character for character (iss is compared verbatim).
   AUTH_SEKANKO_ISSUER: z.url({ protocol: /^https?$/, error: "must be an http(s) URL" }),
+  // Public origin of this app (https in production). Auth.js and the post-logout redirect use it instead of forwarded headers.
+  AUTH_URL: z.url({ protocol: /^https?$/, error: "must be an http(s) URL" }).optional(),
   AUTH_SEKANKO_ID: z.string().min(1, "must not be empty"),
   AUTH_SEKANKO_SECRET: z.string().min(1, "must not be empty"),
   AUTH_ADMIN_ROLE: z.string().min(1).default("ROLE_HOIDLE_ADMIN"),
@@ -37,5 +39,15 @@ export function getServerEnv<K extends keyof ServerEnv>(
     const reason = source[key] === undefined ? "is not set" : result.error.issues[0].message;
     throw new Error(`Invalid server environment: ${key} ${reason}`);
   }
+  if ((key === "AUTH_SEKANKO_ISSUER" || key === "AUTH_URL") && source[key] !== undefined) {
+    requireHttpsInProduction(key, String(result.data), source);
+  }
   return result.data as ServerEnv[K];
+}
+
+/** Plain http is only accepted outside production, so a local identity provider still works in development. */
+function requireHttpsInProduction(key: string, value: string, source: Record<string, string | undefined>): void {
+  if (source.NODE_ENV === "production" && new URL(value).protocol !== "https:") {
+    throw new Error(`Invalid server environment: ${key} must be an https URL in production`);
+  }
 }

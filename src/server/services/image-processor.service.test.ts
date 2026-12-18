@@ -25,6 +25,10 @@ describe("toStoredWebp", () => {
     expect({ format, width, height }).toEqual({ format: "webp", width: STORED_IMAGE_WIDTH, height: 686 });
   });
 
+  it("refuses images with more pixels than the input limit", async () => {
+    await expect(toStoredWebp(await png(8000, 7000))).rejects.toThrow(/pixel/i);
+  });
+
   it("does not enlarge small images", async () => {
     const { width } = await sharp(await toStoredWebp(await png(300, 200))).metadata();
 

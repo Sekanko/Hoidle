@@ -7,6 +7,7 @@ import { GAME_MODE_META } from "@/features/game/game-mode-meta";
 import { requireUser } from "@/server/auth/current-user";
 import { listWins } from "@/server/db/repositories/results.repository";
 import { streaks } from "@/server/services/streaks";
+import { isAllowedAvatarUrl } from "@/shared/avatar-url";
 import { getPuzzleDate } from "@/shared/puzzle-date";
 
 export const metadata = { title: "Profile | Hoidle" };
@@ -19,7 +20,7 @@ export default async function ProfilePage() {
   return (
     <section className="mb-12 w-full max-w-2xl rounded-[15px] border border-black/30 bg-[#333831] p-4 text-left text-white shadow-[0_4px_8px_black] sm:p-7">
       <header className="flex flex-wrap items-center gap-4">
-        {user.image ? (
+        {isAllowedAvatarUrl(user.image) ? (
           <Image src={user.image} alt="" width={56} height={56} className="rounded-full" />
         ) : (
           <UserRound aria-hidden className="size-14 rounded-full bg-black/25 p-3" />

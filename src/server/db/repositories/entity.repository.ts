@@ -38,12 +38,31 @@ export interface EntityRepository {
   setMedia(slug: string, media: EntityMedia): Promise<boolean>;
 }
 
+/** How long the active catalog is reused; guesses and the clue image would otherwise load it on every request. */
+const ACTIVE_CACHE_TTL_MS = 60_000;
+
+type ActiveCache = { records: EntityRecord[]; expiresAt: number } | null;
+
+// Anchored on globalThis because route handlers and server actions may get separate copies of this module.
+const cacheHolder = globalThis as typeof globalThis & { __hoidleActiveEntities?: { value: ActiveCache } };
+const activeCache = (cacheHolder.__hoidleActiveEntities ??= { value: null });
+
+/** Call after any write to the entities collection so admins see their edit at once. */
+export function invalidateActiveEntitiesCache(): void {
+  activeCache.value = null;
+}
+
 export function createMongoEntityRepository(): EntityRepository {
   return {
     async findActive() {
+      const cached = activeCache.value;
+      if (cached && cached.expiresAt > Date.now()) return cached.records;
+
       await connectToDatabase();
       const documents = await EntityModel.find({ isActive: true }).lean();
-      return documents.map(toEntityRecord);
+      const records = documents.map(toEntityRecord);
+      activeCache.value = { records, expiresAt: Date.now() + ACTIVE_CACHE_TTL_MS };
+      return records;
     },
 
     async findBySlug(slug) {
@@ -76,6 +95,7 @@ export function createMongoEntityRepository(): EntityRepository {
         })),
         { ordered: true, timestamps: false },
       );
+      invalidateActiveEntitiesCache();
       return { inserted: result.upsertedCount, updated: result.matchedCount };
     },
 
@@ -86,6 +106,7 @@ export function createMongoEntityRepository(): EntityRepository {
         { $set: { media } },
         { runValidators: true },
       );
+      invalidateActiveEntitiesCache();
       return result.matchedCount > 0;
     },
   };

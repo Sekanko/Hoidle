@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { headers } from "next/headers";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { requestOrigin } from "./request-origin";
 
@@ -11,6 +11,23 @@ function withHeaders(values: Record<string, string>) {
 }
 
 describe("requestOrigin", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("uses AUTH_URL over any forwarded header", async () => {
+    vi.stubEnv("AUTH_URL", "https://hoidle.example/");
+    withHeaders({ host: "evil.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "http" });
+
+    await expect(requestOrigin()).resolves.toBe("https://hoidle.example");
+  });
+
+  it("refuses to trust forwarded headers in production without AUTH_URL", async () => {
+    vi.stubEnv("AUTH_URL", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    withHeaders({ host: "hoidle.example" });
+
+    await expect(requestOrigin()).rejects.toThrow("AUTH_URL is not set");
+  });
+
   it("uses the Host header over plain http for local development", async () => {
     withHeaders({ host: "localhost:3000" });
 

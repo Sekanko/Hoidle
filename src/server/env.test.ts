@@ -115,4 +115,29 @@ describe("getServerEnv", () => {
       "mongodb://mongo/hoi4dle",
     );
   });
+
+  describe("AUTH_SEKANKO_ISSUER and AUTH_URL", () => {
+    it("accepts an http issuer outside production", () => {
+      const source = { AUTH_SEKANKO_ISSUER: "http://localhost:8080", NODE_ENV: "development" };
+
+      expect(getServerEnv("AUTH_SEKANKO_ISSUER", source)).toBe("http://localhost:8080");
+    });
+
+    it("requires an https issuer in production", () => {
+      expect(() =>
+        getServerEnv("AUTH_SEKANKO_ISSUER", { AUTH_SEKANKO_ISSUER: "http://auth.example", NODE_ENV: "production" }),
+      ).toThrow("AUTH_SEKANKO_ISSUER must be an https URL in production");
+      expect(
+        getServerEnv("AUTH_SEKANKO_ISSUER", { AUTH_SEKANKO_ISSUER: "https://auth.example", NODE_ENV: "production" }),
+      ).toBe("https://auth.example");
+    });
+
+    it("treats AUTH_URL as optional but https in production", () => {
+      expect(getServerEnv("AUTH_URL", {})).toBeUndefined();
+      expect(getServerEnv("AUTH_URL", { AUTH_URL: "http://localhost:3000" })).toBe("http://localhost:3000");
+      expect(() => getServerEnv("AUTH_URL", { AUTH_URL: "http://hoidle.example", NODE_ENV: "production" })).toThrow(
+        "AUTH_URL must be an https URL in production",
+      );
+    });
+  });
 });

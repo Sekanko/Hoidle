@@ -2,6 +2,8 @@ import "server-only";
 
 import type { OIDCConfig } from "next-auth/providers";
 
+import { safeAvatarUrl } from "@/shared/avatar-url";
+
 import { SEKANKO_PROVIDER_ID } from "./account-access.service";
 import type { SekankoConfig } from "./sekanko-oidc";
 
@@ -17,7 +19,7 @@ export type SekankoProfile = {
 export function profileToUser(profile: SekankoProfile): { name: string | null; image: string | null } {
   return {
     name: profile.nickname || profile.name || profile.preferred_username || null,
-    image: profile.picture ?? null,
+    image: safeAvatarUrl(profile.picture),
   };
 }
 
