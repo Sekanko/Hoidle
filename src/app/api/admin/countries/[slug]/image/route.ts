@@ -1,4 +1,4 @@
-import { updateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 
 import { requireAdmin } from "@/server/auth/current-user";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
@@ -47,7 +47,8 @@ export async function POST(request: Request, { params }: Context) {
     storage: createS3ObjectStorage(),
   });
   if (!result.ok) return json(400, result.message);
-  updateTag(CATALOG_CACHE_TAGS.entities);
+  // updateTag throws outside Server Actions; { expire: 0 } is its Route Handler equivalent (immediate expiry).
+  revalidateTag(CATALOG_CACHE_TAGS.entities, { expire: 0 });
   return Response.json(result, { headers: NO_STORE });
 }
 
