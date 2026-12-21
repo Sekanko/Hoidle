@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+
+import { getCurrentUser } from "@/server/auth/current-user";
+import { getGuessOptions } from "@/server/services/game-catalog.service";
+
+import { BordersGame } from "./_components/borders-game";
+
+export const metadata: Metadata = {
+  title: "Borders | Hoidle",
+};
+
+export default async function BordersPage() {
+  // The catalog lives in MongoDB, so it is read per request (served from the runtime
+  // 'use cache' entry) instead of during `next build`.
+  await connection();
+  const [options, user] = await Promise.all([getGuessOptions(), getCurrentUser()]);
+
+  return <BordersGame key={user?.id} options={options} playerId={user?.id} />;
+}

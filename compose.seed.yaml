@@ -1,0 +1,9 @@
+# Optional overlay for seeding from the host. It publishes MongoDB on the host loopback only while it is
+# included, so the default production deployment has no MongoDB port at all.
+#   docker compose --env-file .env.production -f compose.prod.yaml -f compose.seed.yaml up -d mongo
+# Remove the port again afterwards by running the usual `up -d` without this file.
+
+services:
+  mongo:
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
