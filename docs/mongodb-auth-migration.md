@@ -19,7 +19,9 @@ Fresh installs need none of this: set the variables in `.env.production` and run
    ```
    MONGO_ROOT_USERNAME=hoidle
    MONGO_ROOT_PASSWORD=<openssl rand -hex 24>
-   MONGODB_URI=mongodb://hoidle:<same password>@mongo:27017/hoi4dle?authSource=admin
+   MONGO_APP_USERNAME=hoidle_app
+   MONGO_APP_PASSWORD=<openssl rand -hex 24, different from the root password>
+   MONGODB_URI=mongodb://hoidle_app:<app password>@mongo:27017/hoi4dle?authSource=hoi4dle
    AUTH_URL=https://<public origin>
    ```
 
@@ -32,6 +34,15 @@ Fresh installs need none of this: set the variables in `.env.production` and run
    ```
 
    It prints `{ ok: 1 }`. The user lives in the data volume, so it survives the redeploy.
+
+   Then create the app user, which can only read and write the `hoi4dle` database (the app needs nothing more). Run this too on a deployment that already has the root user but connects the app as root:
+
+   ```bash
+   docker exec -i hoidle-mongo-1 mongosh --quiet -u "$MONGO_ROOT_USERNAME" -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin hoi4dle --eval "
+     db.createUser({ user: '$MONGO_APP_USERNAME', pwd: '$MONGO_APP_PASSWORD', roles: [{ role: 'readWrite', db: 'hoi4dle' }] })"
+   ```
+
+   (On a database that still has no users, drop the `-u`, `-p` and `--authenticationDatabase` options.) Then point `MONGODB_URI` at the app user as in step 2 and redeploy.
 
 4. Redeploy with the new compose file (adds `--auth`, drops the host port, adds the backup service):
 
@@ -59,4 +70,4 @@ Fresh installs need none of this: set the variables in `.env.production` and run
 
 ## If the app cannot connect after the redeploy
 
-Check the `MONGODB_URI` user, password and `?authSource=admin`. A password with special characters must be percent-encoded in the URI, which is why a hex password is recommended. To roll back, restore the old compose file and the backup from step 1; the user created in step 3 is harmless without `--auth`.
+Check the `MONGODB_URI` user, password and `?authSource=hoi4dle` (the app user is defined in the `hoi4dle` database; the root user lives in `admin`). A password with special characters must be percent-encoded in the URI, which is why a hex password is recommended. To roll back, restore the old compose file and the backup from step 1; the user created in step 3 is harmless without `--auth`.

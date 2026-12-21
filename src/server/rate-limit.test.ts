@@ -38,6 +38,31 @@ describe("clientIp", () => {
   });
 });
 
+describe("clientIp normalisation", () => {
+  const ip = (value: string) => clientIp(new Headers({ "x-forwarded-for": value }));
+
+  it("keys IPv6 clients by their /64 prefix", () => {
+    const a = ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd");
+    expect(ip("2001:db8:1:2::1")).toBe(a);
+    expect(ip("2001:0DB8:0001:0002:0:0:0:ffff")).toBe(a);
+    expect(ip("2001:db8:1:3::1")).not.toBe(a);
+    expect(ip("[2001:db8:1:2::9]")).toBe(a);
+    expect(ip("fe80::1%eth0")).toBe(ip("fe80::2"));
+    expect(ip("::1")).toBe(ip("::2"));
+  });
+
+  it("maps IPv4-mapped IPv6 to the IPv4 address and leaves IPv4 alone", () => {
+    expect(ip("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(ip("::ffff:cb00:7107")).toBe("203.0.113.7");
+    expect(ip("203.0.113.7")).toBe("203.0.113.7");
+  });
+
+  it("does not throw on malformed values", () => {
+    expect(ip("not:an:ip::at::all")).toBe("not:an:ip::at::all");
+    expect(clientIp(new Headers({ "x-forwarded-for": " " }))).toBe("unknown");
+  });
+});
+
 describe("enforceRateLimit", () => {
   beforeEach(() => resetRateLimitersForTests());
 

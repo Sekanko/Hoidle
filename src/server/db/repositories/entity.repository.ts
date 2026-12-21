@@ -44,12 +44,16 @@ const ACTIVE_CACHE_TTL_MS = 60_000;
 type ActiveCache = { records: EntityRecord[]; expiresAt: number } | null;
 
 // Anchored on globalThis because route handlers and server actions may get separate copies of this module.
-const cacheHolder = globalThis as typeof globalThis & { __hoidleActiveEntities?: { value: ActiveCache } };
-const activeCache = (cacheHolder.__hoidleActiveEntities ??= { value: null });
+const cacheHolder = globalThis as typeof globalThis & {
+  __hoidleActiveEntities?: { value: ActiveCache; generation: number };
+};
+const activeCache = (cacheHolder.__hoidleActiveEntities ??= { value: null, generation: 0 });
 
 /** Call after any write to the entities collection so admins see their edit at once. */
 export function invalidateActiveEntitiesCache(): void {
   activeCache.value = null;
+  // A findActive that started before this call must not store what it read.
+  activeCache.generation += 1;
 }
 
 export function createMongoEntityRepository(): EntityRepository {
@@ -58,10 +62,13 @@ export function createMongoEntityRepository(): EntityRepository {
       const cached = activeCache.value;
       if (cached && cached.expiresAt > Date.now()) return cached.records;
 
+      const generation = activeCache.generation;
       await connectToDatabase();
       const documents = await EntityModel.find({ isActive: true }).lean();
       const records = documents.map(toEntityRecord);
-      activeCache.value = { records, expiresAt: Date.now() + ACTIVE_CACHE_TTL_MS };
+      if (generation === activeCache.generation) {
+        activeCache.value = { records, expiresAt: Date.now() + ACTIVE_CACHE_TTL_MS };
+      }
       return records;
     },
 

@@ -47,8 +47,12 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
+      # Read by docker/mongo/init-app-user.sh, which also runs only on an empty data volume.
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:?Set MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD}
     volumes:
       - mongo-data:/data/db
+      - ./docker/mongo/init-app-user.sh:/docker-entrypoint-initdb.d/init-app-user.sh:ro
     networks:
       - internal
     healthcheck:
@@ -58,8 +62,8 @@ services:
       retries: 10
 
   # Daily gzip mongodump archive into ./backups (a host directory: `mkdir -m 700 backups` before the first `up`).
-  # An archive is written to a .tmp file and renamed only when mongodump succeeded. Archives older than
-  # BACKUP_RETENTION_DAYS are deleted after each run. Copy them off the server too (docs/backups.md).
+  # An archive is written to a .tmp file and renamed only when mongodump succeeded. At most
+  # BACKUP_RETENTION_DAYS daily archives are kept (older ones are removed after each run). Copy them off the server too (docs/backups.md).
   backup:
     image: mongo:8.3
     restart: unless-stopped
@@ -67,6 +71,10 @@ services:
       MONGO_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Set MONGO_ROOT_USERNAME}
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    # The root password reaches mongodump through a 0600 config file in a tmpfs, never on its command line.
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=1m
     volumes:
       - ./backups:/backups
     networks:
@@ -78,16 +86,19 @@ services:
     command:
       - |
         umask 077
+        printf 'password: %s\n' "$$MONGO_ROOT_PASSWORD" > /tmp/mongodump.yaml
+        prune_after_min=$$(( (BACKUP_RETENTION_DAYS - 1) * 1440 - 60 ))
+        [ "$$prune_after_min" -ge 1 ] || prune_after_min=1
         while true; do
           f=/backups/hoi4dle-$$(date -u +%Y%m%d-%H%M%S).archive.gz
-          if mongodump --quiet --host mongo --username "$$MONGO_ROOT_USERNAME" --password "$$MONGO_ROOT_PASSWORD" \
+          if mongodump --quiet --host mongo --username "$$MONGO_ROOT_USERNAME" --config=/tmp/mongodump.yaml \
                --authenticationDatabase admin --db hoi4dle --archive="$$f.tmp" --gzip; then
             mv "$$f.tmp" "$$f" && echo "backup ok: $$f"
           else
             echo "backup FAILED" >&2
           fi
           find /backups -name '*.tmp' -delete
-          find /backups -name 'hoi4dle-*.archive.gz' -mtime +$$BACKUP_RETENTION_DAYS -delete
+          find /backups -name 'hoi4dle-*.archive.gz' -mmin +$$prune_after_min -delete
           sleep 86400
         done
 

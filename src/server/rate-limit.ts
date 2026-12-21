@@ -54,7 +54,40 @@ function evict(windows: Map<string, Window>, now: number): void {
  */
 export function clientIp(headers: Headers): string {
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || headers.get("x-real-ip")?.trim() || "unknown";
+  return normalizeIp(forwarded || headers.get("x-real-ip")?.trim() || "") || "unknown";
+}
+
+/**
+ * One IPv6 subscriber controls a whole /64, so keying on the full address lets a client dodge the limit by
+ * cycling addresses. IPv6 becomes its /64 prefix and IPv4-mapped IPv6 becomes the IPv4 address.
+ */
+function normalizeIp(ip: string): string {
+  const address = ip.replace(/^\[|\]$/g, "").split("%")[0]!.toLowerCase();
+  if (!address.includes(":")) return address;
+
+  const mapped = /^(?:0{0,4}:){5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address) ?? /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address);
+  if (mapped) return mapped[1]!;
+  const mappedHex = /^(?:(?:0{1,4}:){5}|::)ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(address);
+  if (mappedHex) {
+    const high = parseInt(mappedHex[1]!, 16);
+    const low = parseInt(mappedHex[2]!, 16);
+    return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+  }
+
+  const groups = expandIpv6(address);
+  return groups ? `${groups.slice(0, 4).join(":")}::/64` : address;
+}
+
+function expandIpv6(address: string): string[] | null {
+  const halves = address.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  if (groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  return groups.map((group) => group.replace(/^0+(?=.)/, ""));
 }
 
 const limiters = new Map<string, ReturnType<typeof createRateLimiter>>();

@@ -33,7 +33,9 @@ export async function POST(request: Request, { params }: Context) {
   const { slug } = await params;
   if (!SLUG_PATTERN.test(slug)) return json(404, "This country does not exist.");
 
-  const declaredLength = Number(request.headers.get("content-length"));
+  const contentLength = request.headers.get("content-length");
+  const declaredLength = contentLength === null || contentLength.trim() === "" ? Number.NaN : Number(contentLength);
+  if (!Number.isFinite(declaredLength) || declaredLength < 0) return json(411, "Content-Length is required.");
   if (declaredLength > MAX_BYTES + MULTIPART_OVERHEAD_BYTES) return json(413, "Images must be 8 MB or smaller.");
 
   const file = (await request.formData()).get("image");

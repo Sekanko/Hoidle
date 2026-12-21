@@ -36,7 +36,14 @@ EDGE_NETWORK=web docker compose --env-file .env.production -f compose.prod.yaml 
 
 Pass `--env-file .env.production` to every `docker compose -f compose.prod.yaml` command: Compose reads the `${...}` values (MongoDB credentials, `EDGE_NETWORK`) from it, and `env_file` alone only feeds the containers.
 
-**Updating a deployment that already runs without MongoDB credentials:** follow [docs/mongodb-auth-migration.md](docs/mongodb-auth-migration.md) before redeploying. The credentials in `compose.prod.yaml` only take effect on an empty data volume.
+**Updating an existing deployment** (no MongoDB credentials, or the app still connecting as root): follow [docs/mongodb-auth-migration.md](docs/mongodb-auth-migration.md) before redeploying. The credentials in `compose.prod.yaml` and `docker/mongo/init-app-user.sh` only take effect on an empty data volume. To add the app user to a running database (root credentials and `MONGO_APP_*` in `.env.production`):
+
+```bash
+set -a; . ./.env.production; set +a
+docker compose --env-file .env.production -f compose.prod.yaml exec -T mongo \
+  mongosh --quiet -u "$MONGO_ROOT_USERNAME" -p "$MONGO_ROOT_PASSWORD" --authenticationDatabase admin hoi4dle --eval "
+    db.createUser({ user: '$MONGO_APP_USERNAME', pwd: '$MONGO_APP_PASSWORD', roles: [{ role: 'readWrite', db: 'hoi4dle' }] })"
+```
 
 `EDGE_NETWORK` is the Docker network that Caddy and the shared SeaweedFS already use. The app joins it under the name `hoidle` and also listens on `127.0.0.1:3000` of the host. Nothing else is published outside the host.
 
@@ -49,17 +56,17 @@ hoidle.example.com {
 }
 ```
 
-The app sets the other security headers itself (see `next.config.ts`); HSTS belongs here, at the TLS terminator. Caddy replaces any client-supplied `X-Forwarded-For`, and the app's rate limiter relies on that header's first hop, so keep Caddy as the only way in. Set `AUTH_URL` in `.env.production` to the public `https://` origin.
+The app sets the other security headers itself (see `next.config.ts`); HSTS belongs here, at the TLS terminator. Caddy replaces any client-supplied `X-Forwarded-For`, and the app's rate limiter relies on that header's first hop, so keep Caddy as the only way in. The limiter trusts the first `X-Forwarded-For` hop as the client address; that is correct only when Caddy is the only entry point (a client that can reach port 3000 directly could forge the header). IPv6 clients are counted per /64 prefix, and IPv4-mapped IPv6 addresses as IPv4. Set `AUTH_URL` in `.env.production` to the public `https://` origin.
 
 Caddy on the same Docker network uses `reverse_proxy hoidle:3000`. The public `https://` origin has to be a redirect URI in the identity provider. `GET /api/health` returns `ok` and does not touch the database or storage.
 
-In `.env.production`, `MONGODB_URI` is `mongodb://<user>:<password>@mongo:27017/hoi4dle?authSource=admin` (the user and password are `MONGO_ROOT_USERNAME` and `MONGO_ROOT_PASSWORD`) and `S3_ENDPOINT` is the shared gateway as seen from that network, for example `http://seaweedfs:8333`. Create a bucket and an access key used only by this app. If SeaweedFS is reachable on the host rather than by that name, point `S3_ENDPOINT` at `http://host.docker.internal:8333`.
+In `.env.production`, `MONGODB_URI` is `mongodb://<user>:<password>@mongo:27017/hoi4dle?authSource=hoi4dle` (the user and password are `MONGO_APP_USERNAME` and `MONGO_APP_PASSWORD`: a user with `readWrite` on `hoi4dle` only, not root) and `S3_ENDPOINT` is the shared gateway as seen from that network, for example `http://seaweedfs:8333`. Create a bucket and an access key used only by this app. If SeaweedFS is reachable on the host rather than by that name, point `S3_ENDPOINT` at `http://host.docker.internal:8333`.
 
-MongoDB is not published on the host. To seed the catalog once from a checkout on the server, temporarily publish it on the loopback with the overlay file, run the seed with `MONGODB_URI` including the credentials and `authSource=admin` and the SeaweedFS address the host can reach, then redeploy without the overlay:
+MongoDB is not published on the host. To seed the catalog once from a checkout on the server, temporarily publish it on the loopback with the overlay file, run the seed with `MONGODB_URI` including the app credentials and `authSource=hoi4dle` and the SeaweedFS address the host can reach, then redeploy without the overlay:
 
 ```bash
 docker compose --env-file .env.production -f compose.prod.yaml -f compose.seed.yaml up -d mongo
-npm run db:seed          # with MONGODB_URI=mongodb://user:password@127.0.0.1:27017/hoi4dle?authSource=admin
+npm run db:seed          # with MONGODB_URI=mongodb://user:password@127.0.0.1:27017/hoi4dle?authSource=hoi4dle
 docker compose --env-file .env.production -f compose.prod.yaml up -d mongo
 ```
 
