@@ -18,12 +18,14 @@ const CLUE_HEIGHT = 514;
 type BordersGameProps = {
   playerId?: string;
   options: GuessOption[];
+  /** Catalog version this page was rendered from. */
+  revision?: number;
 };
 
-export function BordersGame({ options, playerId }: BordersGameProps) {
-  const game = useDailyGame("borders", useBordersGameStore, playerId);
+export function BordersGame({ options, playerId, revision = 0 }: BordersGameProps) {
+  const game = useDailyGame("borders", useBordersGameStore, revision, playerId);
   const [failedClue, setFailedClue] = useState<string | null>(null);
-  const clueSrc = game.puzzleDate ? clueImageUrl("borders", game.puzzleDate) : null;
+  const clueSrc = game.puzzleDate ? clueImageUrl("borders", game.puzzleDate, game.revision) : null;
 
   return (
     <article className="flex w-full flex-col items-center">

@@ -3,16 +3,29 @@ import { connection } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { getGuessOptions } from "@/server/services/game-catalog.service";
+import { getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 
 import BordersPage from "./page";
 
 vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
+  getCatalogState: vi.fn(async () => ({ maintenance: false, revision: 0 })),
+}));
 vi.mock("@/server/auth/current-user", () => ({ getCurrentUser: async () => ({ id: "b" }) }));
 vi.mock("@/server/services/game-catalog.service", () => ({
   getGuessOptions: vi.fn().mockResolvedValue([{ slug: "poland", name: "Poland" }]),
 }));
 
 describe("BordersPage", () => {
+  it("shows a notice instead of the board during maintenance", async () => {
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: true, revision: 4 });
+    render(await BordersPage());
+    expect(screen.getByRole("heading", { name: "Maintenance in progress" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(getGuessOptions).not.toHaveBeenCalled();
+  });
+
   it("scopes the board to the current account", async () => {
     expect((await BordersPage()).props.playerId).toBe("b");
   });

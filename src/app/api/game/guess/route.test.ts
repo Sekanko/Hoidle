@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getCurrentUser } from "@/server/auth/current-user";
+import { getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { recordGuess } from "@/server/db/repositories/results.repository";
 import { getServerEnv } from "@/server/env";
 import { resetRateLimitersForTests } from "@/server/rate-limit";
@@ -12,6 +13,7 @@ import { POST } from "./route";
 
 vi.mock("@/server/auth/current-user", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/server/db/repositories/results.repository", () => ({ recordGuess: vi.fn() }));
+vi.mock("@/server/db/repositories/catalog-state.repository", () => ({ getCatalogState: vi.fn() }));
 vi.mock("@/server/services/guess.service", () => ({ submitGuess: vi.fn() }));
 vi.mock("@/server/env", () => ({ getServerEnv: vi.fn() }));
 vi.mock("@/server/db/repositories/entity.repository", () => ({
@@ -22,6 +24,7 @@ vi.mock("@/server/db/repositories/game-config.repository", () => ({
 }));
 
 const RESPONSE: GuessResponse = {
+  revision: 7,
   puzzleDate: "2026-07-01",
   correct: false,
   guess: { slug: "chile", name: "Chile", values: { stability: 21 } },
@@ -40,6 +43,7 @@ describe("POST /api/game/guess", () => {
   beforeEach(() => {
     resetRateLimitersForTests();
     vi.mocked(getCurrentUser).mockResolvedValue(null);
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 7 });
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
     vi.mocked(submitGuess).mockResolvedValue({ ok: true, response: RESPONSE });
   });
@@ -63,6 +67,16 @@ describe("POST /api/game/guess", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual(RESPONSE);
+    expect(recordGuess).not.toHaveBeenCalled();
+  });
+
+  it("refuses every guess during maintenance without checking or recording it", async () => {
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 7 });
+    vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: null, image: null, isAdmin: true });
+    const response = await POST(post({ mode: "classic", slug: "chile" }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "MAINTENANCE" } });
+    expect(submitGuess).not.toHaveBeenCalled();
     expect(recordGuess).not.toHaveBeenCalled();
   });
 

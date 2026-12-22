@@ -2,6 +2,7 @@
 import { revalidateTag, updateTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bumpCatalogRevision, getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { replaceCountryImage } from "@/server/services/country-image.service";
 import { CATALOG_CACHE_TAGS } from "@/server/services/game-catalog.service";
 
@@ -13,6 +14,9 @@ vi.mock("next/cache", () => ({
   updateTag: vi.fn(() => {
     throw new Error("updateTag can only be called from within a Server Action.");
   }),
+}));
+vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
+  bumpCatalogRevision: vi.fn(), getCatalogState: vi.fn(),
 }));
 vi.mock("@/server/auth/current-user", () => ({ requireAdmin: vi.fn() }));
 vi.mock("@/server/db/repositories/entity.repository", () => ({ createMongoEntityRepository: vi.fn() }));
@@ -37,6 +41,7 @@ async function upload(slug: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0 });
 });
 
 describe("POST /api/admin/countries/[slug]/image", () => {
@@ -48,7 +53,15 @@ describe("POST /api/admin/countries/[slug]/image", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true });
     expect(revalidateTag).toHaveBeenCalledWith(CATALOG_CACHE_TAGS.entities, { expire: 0 });
+    expect(bumpCatalogRevision).toHaveBeenCalledOnce();
     expect(updateTag).not.toHaveBeenCalled();
+  });
+
+  it("refuses an upload while the game is live", async () => {
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
+    const response = await upload("france");
+    expect(response.status).toBe(409);
+    expect(replaceCountryImage).not.toHaveBeenCalled();
   });
 
   it("does not touch the cache when the image is rejected", async () => {

@@ -10,12 +10,13 @@ import type { AttributeDefinition } from "@/shared/game-config.schema";
 import type { GuessOption } from "@/shared/guess.schema";
 
 import { deleteCountry, saveCountry } from "../actions";
-import { field, label, primary, secondary, useCatalogForm } from "./form";
+import { field, label, primary, secondary, unsetBadge, useCatalogForm } from "./form";
 
 type Props = {
   country: GuessOption;
   columns: AttributeDefinition[];
-  values: Record<string, string>;
+  /** `null` marks a value that was never set. */
+  values: Record<string, string | null>;
   hasImage: boolean;
 };
 
@@ -23,12 +24,17 @@ export function CountryEditor({ country, columns, values, hasImage }: Props) {
   const router = useRouter();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, startDelete] = useTransition();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const form = useCatalogForm(saveCountry);
 
   function remove() {
+    setDeleteError(null);
     startDelete(async () => {
       const result = await deleteCountry(country.slug);
-      if (!result.ok) return;
+      if (!result.ok) {
+        setDeleteError(result.message);
+        return;
+      }
       router.replace("/admin", { scroll: false });
       router.refresh();
     });
@@ -50,6 +56,9 @@ export function CountryEditor({ country, columns, values, hasImage }: Props) {
           ))}
         </div>
         {form.feedback}
+        {deleteError && (
+          <p role="alert" className="rounded-lg bg-red-950/70 px-3 py-2 text-sm text-red-100">{deleteError}</p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" className={primary} disabled={form.pending || deleting}>
             <Save aria-hidden />{form.pending ? "Saving…" : "Save country"}
@@ -73,6 +82,7 @@ export function CountryEditor({ country, columns, values, hasImage }: Props) {
 }
 
 function BorderImage({ slug, hasImage }: { slug: string; hasImage: boolean }) {
+  const router = useRouter();
   const [version, setVersion] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -80,8 +90,10 @@ function BorderImage({ slug, hasImage }: { slug: string; hasImage: boolean }) {
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const image = new FormData(event.currentTarget).get("image");
-    if (!(image instanceof File) || image.size === 0) return;
+    // React clears event.currentTarget once the handler yields, so keep the form for after the upload.
+    const form = event.currentTarget;
+    const image = (form.elements.namedItem("image") as HTMLInputElement).files?.[0];
+    if (!image || image.size === 0) return;
     setPending(true);
     setMessage(null);
     const data = new FormData();
@@ -97,7 +109,9 @@ function BorderImage({ slug, hasImage }: { slug: string; hasImage: boolean }) {
       setFailed(false);
       setMessage(body.message ?? "Border image saved.");
       setVersion(Date.now());
-      event.currentTarget.reset();
+      form.reset();
+      // Shows the preview of a first image, which the page rendered without.
+      router.refresh();
     } catch {
       setFailed(true);
       setMessage("Couldn't save the border image.");
@@ -134,19 +148,44 @@ function BorderImage({ slug, hasImage }: { slug: string; hasImage: boolean }) {
   );
 }
 
-function AttributeField({ column, value }: { column: AttributeDefinition; value: string }) {
+type AttributeFieldProps = { column: AttributeDefinition; value: string | null };
+
+/** Submitted instead of a value, so saving other fields leaves this one unset. */
+function UnsetMarker({ column, onSetNone }: { column: AttributeDefinition; onSetNone?: () => void }) {
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <input type="hidden" name={`unset.${column.key}`} value="1" />
+      <span className={unsetBadge}>Not set</span>
+      {onSetNone && (
+        <button type="button" className="text-xs underline underline-offset-4" onClick={onSetNone}
+          aria-label={`Set ${column.label} to none`}>
+          Set to none
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AttributeField({ column, value }: AttributeFieldProps) {
   const { type, options, key } = column;
-  const props = { name: `value.${key}`, defaultValue: value, className: field };
+  const [unset, setUnset] = useState(value === null);
   const list = type === "array";
   if (list && options?.length) {
     return <OptionList column={column} value={value} />;
   }
+  const props = {
+    name: unset ? undefined : `value.${key}`,
+    defaultValue: value ?? "",
+    className: field,
+    onChange: (event: { target: { value: string } }) =>
+      setUnset(value === null && !list && event.target.value.trim() === ""),
+  };
   return (
     <div className={list ? "sm:col-span-2" : "min-w-0"}>
       <label className={label}>
         {column.label}
         {type === "boolean" || (type === "exact" && options?.length) ? (
-          <select {...props} required>
+          <select {...props} required={!unset}>
             <option value="" disabled>Choose…</option>
             {type === "boolean" ? (
               <>
@@ -156,33 +195,38 @@ function AttributeField({ column, value }: { column: AttributeDefinition; value:
             ) : options?.map((option) => <option key={option}>{option}</option>)}
           </select>
         ) : (
-          <Input {...props} required={!list} type={type === "number" ? "number" : "text"}
-            step={type === "number" ? "any" : undefined} placeholder={list ? "None" : undefined}
+          <Input {...props} required={!unset && !list} type={type === "number" ? "number" : "text"}
+            step={type === "number" ? "any" : undefined} placeholder={list && !unset ? "None" : undefined}
             aria-describedby={list ? `hint-${key}` : undefined} />
         )}
       </label>
+      {unset && <UnsetMarker column={column} onSetNone={list ? () => setUnset(false) : undefined} />}
       {list && (
         <p id={`hint-${key}`} className="mt-1 text-xs leading-5 text-white/70">
-          Separate with commas. Leave blank for none.
+          {unset ? "Separate with commas." : "Separate with commas. Leave blank for none."}
         </p>
       )}
     </div>
   );
 }
 
-function OptionList({ column, value }: { column: AttributeDefinition; value: string }) {
-  const [selected, setSelected] = useState(() => value ? value.split(", ") : []);
+function OptionList({ column, value }: AttributeFieldProps) {
+  const [selected, setSelected] = useState<string[] | null>(() =>
+    value === null ? null : value ? value.split(", ") : []);
+  const chosen = selected ?? [];
   return (
     <fieldset className="min-w-0 sm:col-span-2">
       <legend className={label}>{column.label}</legend>
-      <input type="hidden" name={`value.${column.key}`} value={selected.join(", ")} />
+      {selected
+        ? <input type="hidden" name={`value.${column.key}`} value={selected.join(", ")} />
+        : <UnsetMarker column={column} onSetNone={() => setSelected([])} />}
       <div className="mt-2 flex flex-wrap gap-2">
         {column.options?.map((option) => (
           <label key={option} className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/15 bg-black/15 px-3 py-2 text-sm wrap-anywhere has-checked:border-[#d9c698] has-checked:bg-[#d9c698]/10">
-            <input type="checkbox" className="size-4 accent-[#d9c698]" checked={selected.includes(option)}
+            <input type="checkbox" className="size-4 accent-[#d9c698]" checked={chosen.includes(option)}
               onChange={(e) => setSelected(e.target.checked
-                ? [...selected, option]
-                : selected.filter((item) => item !== option))} />
+                ? [...chosen, option]
+                : chosen.filter((item) => item !== option))} />
             {option}
           </label>
         ))}

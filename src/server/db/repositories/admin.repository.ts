@@ -1,19 +1,22 @@
 import "server-only";
 
+import { PLACEHOLDER_VALUES } from "@/shared/admin.schema";
 import type { AttributeValue, GuessOption } from "@/shared/guess.schema";
 
 import { connectToDatabase } from "../connection";
 import { EntityModel } from "../models/entity.model";
 import { invalidateActiveEntitiesCache } from "./entity.repository";
 
-export async function listCountries(): Promise<GuessOption[]> {
+export async function listCountries(): Promise<(GuessOption & { attributes: Record<string, unknown> })[]> {
   await connectToDatabase();
   // Include unpublished countries. A rename should not change the default selection.
-  const rows = await EntityModel.find({}, { name: 1, slug: 1, _id: 0 })
+  const rows = await EntityModel.find({}, { name: 1, slug: 1, attributes: 1, _id: 0 })
     .collation({ locale: "en", strength: 2 })
     .sort({ name: 1 })
     .lean();
-  return rows.map(({ name, slug }) => ({ name, slug }));
+  return rows.map(({ name, slug, attributes }) => ({
+    name, slug, attributes: (attributes ?? {}) as Record<string, unknown>,
+  }));
 }
 
 export async function countryNameTaken(slug: string, name: string) {
@@ -70,4 +73,22 @@ export async function getStoredValues(key: string): Promise<unknown[]> {
   const path = `attributes.${key}`;
   const rows = await EntityModel.find({ [path]: { $exists: true } }, { [path]: 1, _id: 0 }).lean();
   return rows.map(({ attributes }) => (attributes as Record<string, unknown>)[key]);
+}
+
+/** Gives every country without a value (or with a placeholder dash) the same starting value. */
+export async function fillMissingValues(key: string, value: AttributeValue): Promise<void> {
+  await connectToDatabase();
+  const path = `attributes.${key}`;
+  // Matching null also matches documents where the field does not exist.
+  await EntityModel.updateMany({ [path]: { $in: [null, ...PLACEHOLDER_VALUES] } }, { $set: { [path]: value } });
+  invalidateActiveEntitiesCache();
+}
+
+/** Sets one column on many countries; slugs that no longer exist are ignored. */
+export async function setColumnValues(key: string, values: ReadonlyMap<string, AttributeValue>): Promise<void> {
+  await connectToDatabase();
+  await EntityModel.bulkWrite([...values].map(([slug, value]) => ({
+    updateOne: { filter: { slug }, update: { $set: { [`attributes.${key}`]: value } } },
+  })));
+  invalidateActiveEntitiesCache();
 }

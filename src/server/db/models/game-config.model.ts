@@ -21,6 +21,8 @@ const gameConfigSchema = new Schema(
   {
     _id: { type: String, default: GAME_CONFIG_ID },
     attributes: { type: [attributeDefinitionSchema], default: [] },
+    maintenance: { type: Boolean, default: false },
+    revision: { type: Number, default: 0 },
   },
   { timestamps: true, collection: "gameconfig" },
 );

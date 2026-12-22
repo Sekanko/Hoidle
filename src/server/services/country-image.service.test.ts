@@ -14,7 +14,9 @@ function deps(media: { s3Key: string } | null = { s3Key: "entities/old.webp" }) 
     findBySlug: vi.fn().mockResolvedValue({ slug: "chile", media }),
     setMedia: vi.fn().mockResolvedValue(true),
   } as unknown as Pick<EntityRepository, "findBySlug" | "setMedia">;
-  const storage: ObjectStorage = { putObject: vi.fn(), getObject: vi.fn(), deleteObject: vi.fn() };
+  const storage: ObjectStorage = {
+    putObject: vi.fn(), getObject: vi.fn(), deleteObject: vi.fn().mockResolvedValue(undefined),
+  };
   return { entities, storage };
 }
 
@@ -33,6 +35,15 @@ describe("replaceCountryImage", () => {
       cropFocus: { x: 0.5, y: 0.5, rotation: 0 },
     });
     expect(storage.deleteObject).toHaveBeenCalledWith("entities/old.webp");
+  });
+
+  it("still succeeds when the previous object cannot be deleted", async () => {
+    const { entities, storage } = deps();
+    vi.mocked(storage.deleteObject).mockRejectedValue(new Error("AccessDenied"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await replaceCountryImage("chile", await png(), { entities, storage })).toMatchObject({ ok: true });
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it("rejects a missing country and an unreadable file without storing anything", async () => {

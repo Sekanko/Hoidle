@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { getServerEnv } from "@/server/env";
 import { resetRateLimitersForTests } from "@/server/rate-limit";
 import { getClueImage } from "@/server/services/clue-image.service";
@@ -9,6 +10,9 @@ import { getClueImage } from "@/server/services/clue-image.service";
 import { GET } from "./route";
 
 vi.mock("@/server/services/clue-image.service", () => ({ getClueImage: vi.fn() }));
+vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
+  getCatalogState: vi.fn(async () => ({ maintenance: false, revision: 0 })),
+}));
 vi.mock("@/server/env", () => ({ getServerEnv: vi.fn() }));
 vi.mock("@/server/db/repositories/entity.repository", () => ({
   createMongoEntityRepository: () => ({ kind: "entities" }),
@@ -30,6 +34,7 @@ describe("GET /api/game/clue-image", () => {
   beforeEach(() => {
     resetRateLimitersForTests();
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
     vi.mocked(getClueImage).mockResolvedValue({ ok: true, image: Buffer.from("webp-bytes") });
   });
 
@@ -45,6 +50,15 @@ describe("GET /api/game/clue-image", () => {
     expect(response.headers.get("Content-Type")).toBe("image/webp");
     expectNoStore(response);
     expect(Buffer.from(await response.arrayBuffer()).toString()).toBe("webp-bytes");
+  });
+
+  it("hides the clue during maintenance", async () => {
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: true, revision: 0 });
+    vi.mocked(getClueImage).mockClear();
+    const response = await GET(get("?mode=borders"));
+    expect(response.status).toBe(503);
+    expectNoStore(response);
+    expect(getClueImage).not.toHaveBeenCalled();
   });
 
   it("wires the repository, storage, secret and current time into the service", async () => {

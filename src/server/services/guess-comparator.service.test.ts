@@ -111,12 +111,14 @@ describe("compareAttribute", () => {
     });
   });
 
-  it.each(["exact", "array", "number", "boolean"] as const)(
-    "returns miss for missing %s values on either side",
-    (type) => {
+  it.each([["exact", "A"], ["array", ["A"]], ["number", 1], ["boolean", true]] as const)(
+    "treats two missing %s values as equal and a one-sided gap as a miss",
+    (type, value) => {
       const definition = attr("value", type);
-      expect(compareAttribute(definition, undefined, undefined)).toBe("miss");
-      expect(compareAttribute(definition, null, null)).toBe("miss");
+      expect(compareAttribute(definition, undefined, undefined)).toBe("exact");
+      expect(compareAttribute(definition, null, "—")).toBe("exact");
+      expect(compareAttribute(definition, value, undefined)).toBe("miss");
+      expect(compareAttribute(definition, undefined, value)).toBe("miss");
     },
   );
 });
@@ -183,10 +185,11 @@ describe("evaluateGuess", () => {
     expect(Object.keys(result.results)).toEqual(["ideology"]);
   });
 
-  it("reports miss for an attribute defined after entities were created", () => {
-    const result = evaluateGuess([attr("newAttribute", "exact")], { ...target, slug: "x" }, target);
+  it("never marks the right country wrong when its values are missing or malformed", () => {
+    const broken = { slug: "x", attributes: { stability: "84" } };
+    const result = evaluateGuess([attr("newAttribute", "exact"), attr("stability", "number")], broken, broken);
 
-    expect(result.results).toEqual({ newAttribute: "miss" });
+    expect(result).toEqual({ correct: true, results: { newAttribute: "exact", stability: "exact" } });
   });
 
   it("decides correctness by slug, not by attribute equality", () => {

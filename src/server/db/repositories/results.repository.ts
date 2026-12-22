@@ -11,7 +11,7 @@ export type Win = { puzzleDate: string; mode: GameMode; attempts: number };
 export async function recordGuess(
   userId: string,
   mode: GameMode,
-  { puzzleDate, correct, guess }: GuessResponse,
+  { puzzleDate, correct, guess }: Pick<GuessResponse, "puzzleDate" | "correct" | "guess">,
 ) {
   await connectToDatabase();
   // One atomic write per attempt. Both expressions see the previous `won`

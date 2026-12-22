@@ -12,6 +12,8 @@ import type { GuessOption, GuessResponse } from "@/shared/guess.schema";
 
 import { BordersGame } from "./borders-game";
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/features/game/post-guess", () => ({ postGuess: vi.fn() }));
 
 const TODAY = "2026-12-15";
@@ -21,7 +23,7 @@ const OPTIONS: GuessOption[] = [
 ];
 
 function guessResponse(slug: string, name: string, correct = false): GuessResponse {
-  return { puzzleDate: TODAY, correct, guess: { slug, name, values: {} }, results: {} };
+  return { revision: 0, puzzleDate: TODAY, correct, guess: { slug, name, values: {} }, results: {} };
 }
 
 function saveProgress(puzzleDate: string, responses: GuessResponse[]) {

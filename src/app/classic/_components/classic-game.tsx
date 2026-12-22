@@ -13,10 +13,12 @@ type ClassicGameProps = {
   playerId?: string;
   columns: ClassicColumn[];
   options: GuessOption[];
+  /** Catalog version this page was rendered from. */
+  revision?: number;
 };
 
-export function ClassicGame({ columns, options, playerId }: ClassicGameProps) {
-  const game = useDailyGame("classic", useClassicGameStore, playerId);
+export function ClassicGame({ columns, options, playerId, revision = 0 }: ClassicGameProps) {
+  const game = useDailyGame("classic", useClassicGameStore, revision, playerId);
 
   return (
     <article className="flex w-full flex-col items-center">

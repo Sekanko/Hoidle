@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isMissingValue } from "@/shared/admin.schema";
 import type { AttributeDefinition } from "@/shared/game-config.schema";
 import type { ComparisonResult } from "@/shared/guess.schema";
 
@@ -15,22 +16,24 @@ export type GuessEvaluation = {
 
 /**
  * Compares a guess with the target using only currently defined attributes.
- * Missing or malformed values compare as `miss` so incomplete data never breaks a guess.
+ * Incomplete data never breaks a guess: two missing values are equal, a one-sided gap is a `miss`.
  */
 export function evaluateGuess(
   definitions: readonly AttributeDefinition[],
   guess: ComparableEntity,
   target: ComparableEntity,
 ): GuessEvaluation {
+  const correct = guess.slug === target.slug;
   const results: Record<string, ComparisonResult> = {};
   for (const definition of definitions) {
-    results[definition.key] = compareAttribute(
+    // The right country matches itself, even where its stored value is malformed.
+    results[definition.key] = correct ? "exact" : compareAttribute(
       definition,
       guess.attributes[definition.key],
       target.attributes[definition.key],
     );
   }
-  return { correct: guess.slug === target.slug, results };
+  return { correct, results };
 }
 
 export function compareAttribute(
@@ -38,6 +41,8 @@ export function compareAttribute(
   guessValue: unknown,
   targetValue: unknown,
 ): ComparisonResult {
+  // Both show the same "—" to the player, so marking them as different would be misleading.
+  if (isMissingValue(guessValue) && isMissingValue(targetValue)) return "exact";
   switch (definition.type) {
     case "exact":
       return compareScalar(guessValue, targetValue, isString);

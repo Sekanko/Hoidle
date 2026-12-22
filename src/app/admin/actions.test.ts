@@ -6,13 +6,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireAdmin } from "@/server/auth/current-user";
 import { EntityModel } from "@/server/db/models/entity.model";
+import {
+  bumpCatalogRevision,
+  getCatalogState,
+  setMaintenance,
+} from "@/server/db/repositories/catalog-state.repository";
+import { invalidateActiveEntitiesCache } from "@/server/db/repositories/entity.repository";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
 import { parseCountriesCsv } from "@/server/seed/countries-csv";
 import { CATALOG_CACHE_TAGS } from "@/server/services/game-catalog.service";
 import { createS3ObjectStorage } from "@/server/storage/s3-object-storage";
 import type { AttributeDefinition } from "@/shared/game-config.schema";
 
-import { changeColumn, createCountry, deleteCountry, saveCountry } from "./actions";
+import {
+  changeColumn,
+  changeMaintenance,
+  createCountry,
+  deleteCountry,
+  saveColumnValues,
+  saveCountry,
+} from "./actions";
 
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 vi.mock("@/server/auth/current-user", () => ({ requireAdmin: vi.fn() }));
@@ -20,11 +33,16 @@ vi.mock("@/server/db/connection", () => ({ connectToDatabase: vi.fn() }));
 vi.mock("@/server/db/models/entity.model", () => ({
   EntityModel: {
     updateOne: vi.fn(),
+    updateMany: vi.fn(),
+    bulkWrite: vi.fn(),
     find: vi.fn(),
     exists: vi.fn(),
     create: vi.fn(),
     findOneAndDelete: vi.fn(),
   },
+}));
+vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
+  bumpCatalogRevision: vi.fn(), getCatalogState: vi.fn(), setMaintenance: vi.fn(),
 }));
 vi.mock("@/server/storage/s3-object-storage", () => ({ createS3ObjectStorage: vi.fn() }));
 vi.mock("@/server/db/repositories/game-config.repository", () => ({
@@ -57,6 +75,8 @@ function storedValues(rows: Record<string, unknown>[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  invalidateActiveEntitiesCache();
+  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0 });
   vi.mocked(createMongoGameConfigRepository).mockReturnValue(config);
   config.getAttributes.mockResolvedValue(columns);
   vi.mocked(EntityModel.exists).mockReturnValue({ collation: async () => null } as never);
@@ -74,6 +94,8 @@ describe("admin actions", () => {
     { name: "createCountry", action: createCountry },
     { name: "deleteCountry", action: () => deleteCountry("chile") },
     { name: "changeColumn", action: changeColumn },
+    { name: "saveColumnValues", action: saveColumnValues },
+    { name: "changeMaintenance", action: () => changeMaintenance(true) },
   ])("guards $name before catalog access", async ({ action }) => {
     vi.mocked(requireAdmin).mockRejectedValueOnce(new Error("NEXT_NOT_FOUND"));
     await expect(action(new FormData())).rejects.toThrow("NEXT_NOT_FOUND");
@@ -85,6 +107,72 @@ describe("admin actions", () => {
     expect(EntityModel.findOneAndDelete).not.toHaveBeenCalled();
     expect(config.saveAttributes).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
+    expect(setMaintenance).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "saveCountry", action: () => saveCountry(form(country)) },
+    { name: "createCountry", action: () => createCountry(form({ name: "Italy" })) },
+    { name: "deleteCountry", action: () => deleteCountry("chile") },
+    { name: "changeColumn", action: () => changeColumn(form({ intent: "hide", key: "side" })) },
+    { name: "saveColumnValues", action: () => saveColumnValues(form({ key: "score", "value.chile": "1" })) },
+  ])("refuses $name while the game is live", async ({ action }) => {
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
+    expect(await action()).toMatchObject({ ok: false, message: expect.stringMatching(/maintenance/i) });
+    expect(EntityModel.updateOne).not.toHaveBeenCalled();
+    expect(EntityModel.create).not.toHaveBeenCalled();
+    expect(EntityModel.findOneAndDelete).not.toHaveBeenCalled();
+    expect(EntityModel.bulkWrite).not.toHaveBeenCalled();
+    expect(config.saveAttributes).not.toHaveBeenCalled();
+    expect(bumpCatalogRevision).not.toHaveBeenCalled();
+  });
+});
+
+describe("changeMaintenance", () => {
+  const complete = { side: "A", groups: [], score: 0, coast: false };
+
+  function activeCountries(rows: { name: string; attributes: Record<string, unknown> }[]) {
+    vi.mocked(EntityModel.find).mockReturnValue({ lean: async () => rows } as never);
+  }
+
+  it("starts at once and ends when every country is complete", async () => {
+    expect(await changeMaintenance(true)).toMatchObject({ ok: true });
+    expect(setMaintenance).toHaveBeenLastCalledWith(true);
+    activeCountries([{ name: "Chile", attributes: complete }]);
+    expect(await changeMaintenance(false)).toMatchObject({ ok: true });
+    expect(setMaintenance).toHaveBeenLastCalledWith(false);
+  });
+
+  it("stays on and names the gaps while values are missing", async () => {
+    activeCountries([
+      { name: "Chile", attributes: complete },
+      { name: "Italy", attributes: { ...complete, side: "—", score: undefined } },
+    ]);
+    expect(await changeMaintenance(false)).toEqual({
+      ok: false, message: "Fill in the missing values first: Italy (Side, Score).",
+    });
+    expect(setMaintenance).not.toHaveBeenCalled();
+  });
+});
+
+describe("saveColumnValues", () => {
+  it("writes typed values for every country", async () => {
+    expect(await saveColumnValues(form({ key: "score", "value.chile": "5", "value.peru": "0" })))
+      .toMatchObject({ ok: true });
+    expect(EntityModel.bulkWrite).toHaveBeenCalledWith([
+      { updateOne: { filter: { slug: "chile" }, update: { $set: { "attributes.score": 5 } } } },
+      { updateOne: { filter: { slug: "peru" }, update: { $set: { "attributes.score": 0 } } } },
+    ]);
+    expect(bumpCatalogRevision).toHaveBeenCalledOnce();
+  });
+
+  it.each<Record<string, string>>([
+    { key: "unknown", "value.chile": "1" }, { key: "score" },
+    { key: "score", "value.chile": "" }, { key: "score", "value.$where": "1" },
+    { key: "side", "value.chile": "—" },
+  ])("rejects %o without writing", async (input) => {
+    expect(await saveColumnValues(form(input))).toMatchObject({ ok: false });
+    expect(EntityModel.bulkWrite).not.toHaveBeenCalled();
   });
 });
 
@@ -110,6 +198,15 @@ describe("saveCountry", () => {
       { runValidators: true },
     );
     expect(updateTag).toHaveBeenCalledWith(CATALOG_CACHE_TAGS.entities);
+  });
+
+  it("saves the other fields when one is still unset", async () => {
+    const { "value.score": score, ...rest } = country;
+    expect(score).toBeDefined();
+    expect(await saveCountry(form({ ...rest, "unset.score": "1" }))).toMatchObject({ ok: true });
+    expect(vi.mocked(EntityModel.updateOne).mock.calls[0][1]).toEqual({ $set: {
+      name: "New name", "attributes.side": "A", "attributes.groups": ["West", "East"], "attributes.coast": false,
+    } });
   });
 
   it("round-trips every seed row including empty arrays, false and multi-word options", async () => {
@@ -140,7 +237,7 @@ describe("saveCountry", () => {
     expect(updateTag).not.toHaveBeenCalled();
   });
 
-  it("adds a country with valid defaults and skips a slug that is already used", async () => {
+  it("adds a country without made-up values and skips a slug that is already used", async () => {
     vi.mocked(EntityModel.exists).mockImplementation(((filter: { slug?: string }) => {
       const query = Promise.resolve(filter.slug === "italy" ? { _id: "taken" } : null);
       return Object.assign(query, { collation: async () => null });
@@ -152,7 +249,7 @@ describe("saveCountry", () => {
       slug: "italy-2",
       isActive: true,
       media: null,
-      attributes: { side: "A", groups: [], score: 0, coast: false },
+      attributes: {},
       publishedAt: expect.any(Date),
     }));
     expect(updateTag).toHaveBeenCalledWith(CATALOG_CACHE_TAGS.entities);
@@ -178,7 +275,57 @@ describe("saveCountry", () => {
 });
 
 describe("changeColumn", () => {
-  const add = { intent: "add", key: "focusTree", label: " Tree ", type: "array", options: "One, Two" };
+  const add = { intent: "add", key: "focusTree", label: " Tree ", type: "array", options: "One, Two", fill: "One" };
+
+  it("gives every country without a value the starting value", async () => {
+    storedValues([{ focusTree: "—" }]);
+    expect(await changeColumn(form(add))).toMatchObject({ ok: true });
+    expect(EntityModel.updateMany).toHaveBeenCalledWith(
+      { "attributes.focusTree": { $in: [null, "-", "–", "—"] } },
+      { $set: { "attributes.focusTree": ["One"] } },
+    );
+  });
+
+  it("can add a column without a starting value", async () => {
+    const { fill, ...withoutFill } = add;
+    expect(fill).toBeDefined();
+    expect(await changeColumn(form(withoutFill))).toMatchObject({ ok: true });
+    expect(config.saveAttributes).toHaveBeenCalledOnce();
+    expect(EntityModel.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("sets a starting value while editing, checked against the new options", async () => {
+    const edit = { intent: "edit", key: "side", label: "Side", options: "A, B, C" };
+    expect(await changeColumn(form({ ...edit, fill: "D" }))).toMatchObject({ ok: false });
+    expect(EntityModel.updateMany).not.toHaveBeenCalled();
+    expect(await changeColumn(form({ ...edit, fill: "C" }))).toMatchObject({ ok: true });
+    expect(EntityModel.updateMany).toHaveBeenCalledWith(
+      { "attributes.side": { $in: [null, "-", "–", "—"] } }, { $set: { "attributes.side": "C" } },
+    );
+  });
+
+  it("sets a starting value on an existing column later", async () => {
+    expect(await changeColumn(form({ intent: "fill", key: "score", fill: "0" }))).toMatchObject({ ok: true });
+    expect(EntityModel.updateMany).toHaveBeenCalledWith(
+      { "attributes.score": { $in: [null, "-", "–", "—"] } }, { $set: { "attributes.score": 0 } },
+    );
+    expect(config.saveAttributes).toHaveBeenCalledWith(columns);
+  });
+
+  it.each<Record<string, string>>([
+    { intent: "fill", key: "score", fill: "" }, { intent: "fill", key: "side", fill: "C" },
+    { intent: "fill", key: "unknown", fill: "1" }, { intent: "fill", key: "score" },
+  ])("rejects %o without writing", async (input) => {
+    expect(await changeColumn(form(input))).toMatchObject({ ok: false });
+    expect(EntityModel.updateMany).not.toHaveBeenCalled();
+    expect(config.saveAttributes).not.toHaveBeenCalled();
+  });
+
+  it.each(["Three", "—"])("rejects the starting value %s before writing", async (fill) => {
+    expect(await changeColumn(form({ ...add, fill }))).toMatchObject({ ok: false });
+    expect(EntityModel.updateMany).not.toHaveBeenCalled();
+    expect(config.saveAttributes).not.toHaveBeenCalled();
+  });
 
   it("appends a definition and expires the classic headers", async () => {
     expect(await changeColumn(form(add))).toMatchObject({ ok: true });

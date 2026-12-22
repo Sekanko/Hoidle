@@ -5,6 +5,8 @@ export const label = "grid min-w-0 gap-1.5 text-sm font-medium text-white/85";
 export const primary = "h-10 bg-[#d9c698] px-4 text-[#242922] hover:bg-[#efdfba]";
 export const secondary = "h-10 bg-white/10 text-white hover:bg-white/20 hover:text-white";
 
+export const unsetBadge = "rounded bg-amber-300 px-1.5 py-0.5 text-xs font-semibold text-black";
+
 type Notice = { ok: boolean; message: string; slug?: string };
 
 export function useCatalogForm(

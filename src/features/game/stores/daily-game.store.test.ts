@@ -13,6 +13,7 @@ import {
 
 function response(slug: string, overrides: Partial<GuessResponse> = {}): GuessResponse {
   return {
+    revision: 0,
     puzzleDate: "2026-12-14",
     correct: false,
     guess: { slug, name: slug, values: {} },
@@ -83,6 +84,20 @@ describe("useClassicGameStore", () => {
     expect(slugs()).toEqual(["poland"]);
   });
 
+  it("drops rows checked against an older catalog, but not for a tab that is behind", () => {
+    store().addGuess(response("poland"));
+    store().syncPuzzleDate("2026-12-14", 2);
+    expect(store()).toMatchObject({ revision: 2, rows: [] });
+
+    store().addGuess(response("chile", { revision: 2 }));
+    store().syncPuzzleDate("2026-12-14", 1);
+    expect(slugs()).toEqual(["chile"]);
+
+    store().addGuess(response("peru", { revision: 3 }));
+    expect(slugs()).toEqual(["peru"]);
+    expect(store().revision).toBe(3);
+  });
+
   it("reports a win once a correct guess is stored", () => {
     store().addGuess(response("poland"));
     expect(selectHasWon(store())).toBe(false);
@@ -91,12 +106,13 @@ describe("useClassicGameStore", () => {
     expect(selectHasWon(store())).toBe(true);
   });
 
-  it("persists only the puzzle day and rows", () => {
+  it("persists only the puzzle day, catalog revision and rows", () => {
     store().addGuess(response("poland"));
 
     const saved = JSON.parse(localStorage.getItem(storageKeyFor("classic")) ?? "null");
     expect(saved.state).toEqual({
       puzzleDate: "2026-12-14",
+      revision: 0,
       rows: [{ correct: false, guess: { slug: "poland", name: "poland", values: {} }, results: {} }],
     });
   });

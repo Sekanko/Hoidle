@@ -21,6 +21,8 @@ export const guessRequestSchema = z.strictObject({
 export type GuessRequest = z.infer<typeof guessRequestSchema>;
 
 export type GuessResponse = {
+  /** Catalog version the guess was checked against; a newer one makes earlier rows outdated. */
+  revision: number;
   /** Warsaw puzzle day the guess was checked against; lets the client detect a day change. */
   puzzleDate: string;
   correct: boolean;
@@ -30,7 +32,7 @@ export type GuessResponse = {
 };
 
 export const GUESS_ERROR_CODES = [
-  "INVALID_REQUEST", "PLAYER_CHANGED", "UNKNOWN_ENTITY", "NO_PUZZLE", "INTERNAL",
+  "INVALID_REQUEST", "PLAYER_CHANGED", "UNKNOWN_ENTITY", "NO_PUZZLE", "MAINTENANCE", "INTERNAL",
 ] as const;
 
 export type GuessErrorCode = (typeof GUESS_ERROR_CODES)[number];

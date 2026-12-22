@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/server/auth/current-user";
+import { getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
 import { recordGuess } from "@/server/db/repositories/results.repository";
@@ -8,6 +9,7 @@ import { submitGuess } from "@/server/services/guess.service";
 import {
   type GuessErrorCode,
   type GuessErrorResponse,
+  type GuessResponse,
   guessRequestSchema,
 } from "@/shared/guess.schema";
 
@@ -18,6 +20,7 @@ const ERRORS: Record<GuessErrorCode, { status: number; message: string }> = {
   PLAYER_CHANGED: { status: 409, message: "Your account changed. Reload the page before guessing again." },
   UNKNOWN_ENTITY: { status: 422, message: "There is no such country to guess." },
   NO_PUZZLE: { status: 503, message: "Today's puzzle is not available yet." },
+  MAINTENANCE: { status: 503, message: "Hoidle is under maintenance. Please try again later." },
   INTERNAL: { status: 500, message: "Something went wrong while checking the guess." },
 };
 
@@ -30,6 +33,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!parsed.success) return errorResponse("INVALID_REQUEST");
 
   try {
+    const { maintenance, revision } = await getCatalogState();
+    if (maintenance) return errorResponse("MAINTENANCE");
     const { expectedPlayerId, mode, slug } = parsed.data;
     const user = await getCurrentUser();
     if (expectedPlayerId !== undefined && expectedPlayerId !== (user?.id ?? null)) {
@@ -43,7 +48,7 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (!outcome.ok) return errorResponse(outcome.code);
     if (user) await recordGuess(user.id, mode, outcome.response);
-    return Response.json(outcome.response, { headers: NO_STORE });
+    return Response.json({ ...outcome.response, revision } satisfies GuessResponse, { headers: NO_STORE });
   } catch (error) {
     console.error("Guess check failed", error);
     return errorResponse("INTERNAL");

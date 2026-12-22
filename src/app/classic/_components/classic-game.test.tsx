@@ -12,6 +12,8 @@ import type { ClassicColumn, GuessOption, GuessResponse } from "@/shared/guess.s
 
 import { ClassicGame } from "./classic-game";
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/features/game/post-guess", () => ({ postGuess: vi.fn() }));
 
 const TODAY = "2026-12-14";
@@ -26,6 +28,7 @@ const OPTIONS: GuessOption[] = [
 
 function guessResponse(slug: string, name: string, correct = false): GuessResponse {
   return {
+    revision: 0,
     puzzleDate: TODAY,
     correct,
     guess: { slug, name, values: { ideology: "Fascist", stability: 81 } },
@@ -163,5 +166,17 @@ describe("ClassicGame", () => {
     act(() => document.dispatchEvent(new Event("visibilitychange")));
 
     expect(screen.queryByRole("row", { name: "Poland" })).not.toBeInTheDocument();
+  });
+
+  it("starts a fresh board and reloads the columns when the catalog was edited meanwhile", async () => {
+    saveProgress(TODAY, [guessResponse("poland", "Poland")]);
+    const { input, user } = await renderGame();
+    vi.mocked(postGuess).mockResolvedValue({
+      ok: true, response: { ...guessResponse("german-reich", "German Reich"), revision: 1 },
+    });
+    await user.type(input, "german{Enter}");
+    expect(await screen.findByRole("row", { name: "German Reich" })).toBeInTheDocument();
+    expect(screen.queryByRole("row", { name: "Poland" })).not.toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });
