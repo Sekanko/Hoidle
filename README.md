@@ -84,7 +84,7 @@ Sessions last 30 days and are stored on the server. The browser receives only an
 
 When the identity provider deletes an account, it POSTs a Security Event Token to `/api/auth/account-deleted`. Register that path on this app's public origin as the client's account-deletion notification address. Hoidle checks the signature, issuer, audience and event, refuses a token that carries a `nonce`, then deletes that player's profile, sessions and saved results. A repeated notice is accepted and changes nothing.
 
-Admin access is a role assigned by the identity provider. Which role counts as admin is selected with `AUTH_ADMIN_ROLE`. Signed-in admins can open the admin panel from their profile to add, search, edit, and delete countries, replace a border image, and manage the columns shared by every mode. Hiding a column keeps its stored values. Restoring it requires the same key, the original type, and compatible options. A country added today can be guessed once maintenance ends, but it cannot be the daily answer until the next day in Europe/Warsaw.
+Admin access is a role assigned by the identity provider. Which role counts as admin is selected with `AUTH_ADMIN_ROLE`. Signed-in admins can open the admin panel from their profile to add, search, edit, and delete countries, replace a border image, and manage the columns shared by every mode. Deleting a column also deletes its value in every country and cannot be undone, except by restoring a backup. A country added today can be guessed once maintenance ends, but it cannot be the daily answer until the next day in Europe/Warsaw.
 
 ### Maintenance
 
@@ -96,6 +96,10 @@ The catalog is read-only while the game is live. **Start maintenance** in the ad
 - **End maintenance** is refused while an active country lacks a value for a visible column; the message names the gaps.
 
 Any catalog edit clears the boards players saved earlier that day, because the columns or the daily answer may have changed. Recorded wins and streaks stay. Running `npm run db:seed` does not go through maintenance.
+
+### Turning a mode off
+
+**Game modes** in the admin panel turns a single mode off or on at once, also while the game is live. The home page shows a turned-off mode as unavailable, its page shows a notice, and its guesses and clue image answer `503`. Boards, wins and the catalog are not changed.
 
 ## Browser storage
 

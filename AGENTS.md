@@ -38,12 +38,13 @@ Do NOT hardcode game attributes in the database schema. Separate attribute defin
    - Stores `attributes`: an array of field definitions (`key`, `label`, `type`: `'exact' | 'array' | 'number' | 'boolean'`, `options?: string[]`, `order: number`).
    - Drives both the game comparison engine and dynamic form generation in the Admin Panel.
    - `maintenance`: while `true` nobody can play; catalog writes from the Admin Panel are allowed only then. Read it with `getCatalogState()`, never from a cache.
+   - `disabledModes`: modes an admin turned off. Mode pages and `/api/game/*` must check it.
    - `revision`: incremented by every catalog edit, so clients drop boards checked against an older catalog.
    - A new attribute may stay unset on entities during maintenance (absent, never a placeholder); ending maintenance requires a valid value on every active entity.
 2. **`Entities` Collection (Characters/Items):**
    - Fixed fields: `name`, `slug`, `media` (`s3Key`, `cropFocus: { x, y, rotation }`), `createdAt`, `publishedAt`, `isActive`.
    - Dynamic field: `attributes` (`Map` / `Schema.Types.Mixed` keyed by `GameConfig.attributes[].key`).
-   - Deleting an attribute from `GameConfig` must immediately hide it from the UI and comparison logic without requiring destructive migrations on `Entities`.
+   - Deleting an attribute from `GameConfig` in the Admin Panel also removes its values from `Entities`. Keys without a definition must still be ignored by the UI and comparison logic.
 
 ---
 

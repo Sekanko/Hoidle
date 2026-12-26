@@ -32,7 +32,7 @@ function saveProgress(puzzleDate: string, responses: GuessResponse[]) {
 }
 
 async function renderGame() {
-  render(<BordersGame options={OPTIONS} />);
+  render(<BordersGame options={OPTIONS} nextMode="classic" />);
   await act(async () => {});
   return { input: screen.getByRole("combobox", { name: "Country" }), user: userEvent.setup() };
 }

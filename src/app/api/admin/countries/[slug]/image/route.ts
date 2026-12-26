@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { requireAdmin } from "@/server/auth/current-user";
 import { bumpCatalogRevision, getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
+import { isCrossOrigin } from "@/server/request-guards";
 import { MAINTENANCE_REQUIRED } from "@/server/services/admin-catalog.service";
 import { replaceCountryImage } from "@/server/services/country-image.service";
 import { CATALOG_CACHE_TAGS } from "@/server/services/game-catalog.service";
@@ -31,6 +32,7 @@ export async function GET(_request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
+  if (isCrossOrigin(request)) return json(403, "Upload images from the admin panel.");
   await requireAdmin();
   const { slug } = await params;
   if (!SLUG_PATTERN.test(slug)) return json(404, "This country does not exist.");

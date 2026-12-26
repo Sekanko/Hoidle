@@ -13,11 +13,12 @@ import {
   getStoredValues,
   insertCountry,
   listCountries,
+  removeColumnValues,
   removeCountry,
   setColumnValues,
   updateCountry,
 } from "./admin.repository";
-import { bumpCatalogRevision, getCatalogState, setMaintenance } from "./catalog-state.repository";
+import { bumpCatalogRevision, getCatalogState, setMaintenance, setModeEnabled } from "./catalog-state.repository";
 import { createMongoEntityRepository, type EntityUpsert } from "./entity.repository";
 import { createMongoGameConfigRepository } from "./game-config.repository";
 
@@ -69,14 +70,22 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
     });
 
     it("keeps maintenance and revision apart from the columns", async () => {
-      expect(await getCatalogState()).toEqual({ maintenance: false, revision: 0 });
+      expect(await getCatalogState()).toEqual({ maintenance: false, revision: 0, disabledModes: [] });
       await setMaintenance(true);
       await bumpCatalogRevision();
       await gameConfig.saveAttributes(definitions);
-      expect(await getCatalogState()).toEqual({ maintenance: true, revision: 1 });
+      expect(await getCatalogState()).toEqual({ maintenance: true, revision: 1, disabledModes: [] });
       await setMaintenance(false);
-      expect(await getCatalogState()).toEqual({ maintenance: false, revision: 1 });
+      expect(await getCatalogState()).toEqual({ maintenance: false, revision: 1, disabledModes: [] });
       expect(await gameConfig.getAttributes()).toHaveLength(2);
+    });
+
+    it("turns single modes off and on again", async () => {
+      await setModeEnabled("borders", false);
+      await setModeEnabled("borders", false);
+      expect((await getCatalogState()).disabledModes).toEqual(["borders"]);
+      await setModeEnabled("borders", true);
+      expect((await getCatalogState()).disabledModes).toEqual([]);
     });
 
     it("rejects invalid definitions without writing", async () => {
@@ -164,6 +173,13 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
       expect(await values()).toEqual([["chile", "Own"], ["cuba", "Generic"], ["peru", "Generic"]]);
       await setColumnValues("tree", new Map([["peru", "Inca"], ["missing", "x"]]));
       expect(await values()).toEqual([["chile", "Own"], ["cuba", "Generic"], ["peru", "Inca"]]);
+    });
+
+    it("removes one column's values and leaves the others", async () => {
+      await entities.upsertBySlug([row("chile", { attributes: { tree: "Own", score: 1 } }), row("peru")]);
+      await removeColumnValues("tree");
+      expect(await getStoredValues("tree")).toEqual([]);
+      expect(await entities.findBySlug("chile")).toMatchObject({ attributes: { score: 1 } });
     });
 
     it("adds a country and deletes it together with its border image key", async () => {

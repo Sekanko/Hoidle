@@ -32,7 +32,7 @@ export type GuessResponse = {
 };
 
 export const GUESS_ERROR_CODES = [
-  "INVALID_REQUEST", "PLAYER_CHANGED", "UNKNOWN_ENTITY", "NO_PUZZLE", "MAINTENANCE", "INTERNAL",
+  "INVALID_REQUEST", "PLAYER_CHANGED", "UNKNOWN_ENTITY", "NO_PUZZLE", "MAINTENANCE", "MODE_DISABLED", "INTERNAL",
 ] as const;
 
 export type GuessErrorCode = (typeof GUESS_ERROR_CODES)[number];

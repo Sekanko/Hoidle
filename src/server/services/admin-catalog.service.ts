@@ -140,7 +140,7 @@ export async function prepareColumns(data: FormData, current: AttributeDefinitio
     }
     const order = intent === "add" ? columns.length : index;
     const column = { key, label: change.label, type, order, ...(options?.length && { options }) };
-    // Re-adding a hidden key must not reinterpret the values stored under it.
+    // Keys hidden before columns could be deleted may still have values; adding one must not reinterpret them.
     if (intent === "add" || options?.length) {
       const schema = attributeValueSchema(column);
       const stored = await getStoredValues(key);
@@ -158,7 +158,7 @@ export async function prepareColumns(data: FormData, current: AttributeDefinitio
     const value = attributeInputSchema(columns[index]).safeParse(change.fill);
     if (!value.success) return INVALID_FILL;
     fill = { key, value: value.data };
-  } else if (intent === "hide") {
+  } else if (intent === "delete") {
     columns.splice(index, 1);
   } else {
     const target = index + (intent === "up" ? -1 : 1);
@@ -167,5 +167,10 @@ export async function prepareColumns(data: FormData, current: AttributeDefinitio
     }
     [columns[index], columns[target]] = [columns[target], columns[index]];
   }
-  return { ok: true, columns: columns.map((column, order) => ({ ...column, order })), fill } as const;
+  return {
+    ok: true,
+    columns: columns.map((column, order) => ({ ...column, order })),
+    fill,
+    deletedKey: intent === "delete" ? key : undefined,
+  } as const;
 }

@@ -5,6 +5,7 @@ import { createMongoGameConfigRepository } from "@/server/db/repositories/game-c
 import { recordGuess } from "@/server/db/repositories/results.repository";
 import { getServerEnv } from "@/server/env";
 import { enforceRateLimit, RATE_LIMITS } from "@/server/rate-limit";
+import { readLimitedText } from "@/server/request-guards";
 import { submitGuess } from "@/server/services/guess.service";
 import {
   type GuessErrorCode,
@@ -13,6 +14,7 @@ import {
   guessRequestSchema,
 } from "@/shared/guess.schema";
 
+const MAX_BODY_BYTES = 4_096;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 const ERRORS: Record<GuessErrorCode, { status: number; message: string }> = {
@@ -21,6 +23,7 @@ const ERRORS: Record<GuessErrorCode, { status: number; message: string }> = {
   UNKNOWN_ENTITY: { status: 422, message: "There is no such country to guess." },
   NO_PUZZLE: { status: 503, message: "Today's puzzle is not available yet." },
   MAINTENANCE: { status: 503, message: "Hoidle is under maintenance. Please try again later." },
+  MODE_DISABLED: { status: 503, message: "This mode is turned off for now." },
   INTERNAL: { status: 500, message: "Something went wrong while checking the guess." },
 };
 
@@ -28,14 +31,14 @@ export async function POST(request: Request): Promise<Response> {
   const limited = enforceRateLimit(request, RATE_LIMITS.guess);
   if (limited) return limited;
 
-  const body: unknown = await request.json().catch(() => undefined);
-  const parsed = guessRequestSchema.safeParse(body);
+  const parsed = guessRequestSchema.safeParse(await readJson(request));
   if (!parsed.success) return errorResponse("INVALID_REQUEST");
 
   try {
-    const { maintenance, revision } = await getCatalogState();
+    const { maintenance, revision, disabledModes } = await getCatalogState();
     if (maintenance) return errorResponse("MAINTENANCE");
     const { expectedPlayerId, mode, slug } = parsed.data;
+    if (disabledModes.includes(mode)) return errorResponse("MODE_DISABLED");
     const user = await getCurrentUser();
     if (expectedPlayerId !== undefined && expectedPlayerId !== (user?.id ?? null)) {
       return errorResponse("PLAYER_CHANGED");
@@ -52,6 +55,15 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     console.error("Guess check failed", error);
     return errorResponse("INTERNAL");
+  }
+}
+
+/** `undefined` for a body that is too large, unreadable or not JSON; the schema then refuses it. */
+async function readJson(request: Request): Promise<unknown> {
+  try {
+    return JSON.parse((await readLimitedText(request, MAX_BODY_BYTES)) ?? "");
+  } catch {
+    return undefined;
   }
 }
 

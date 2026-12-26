@@ -44,7 +44,7 @@ function saveProgress(puzzleDate: string, responses: GuessResponse[]) {
 }
 
 async function renderGame() {
-  render(<ClassicGame columns={COLUMNS} options={OPTIONS} />);
+  render(<ClassicGame columns={COLUMNS} options={OPTIONS} nextMode="borders" />);
   const input = screen.getByRole("combobox", { name: "Country" });
   await act(async () => {});
   return { input, user: userEvent.setup() };

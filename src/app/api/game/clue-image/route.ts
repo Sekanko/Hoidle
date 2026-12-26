@@ -22,7 +22,9 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!parsed.success) return textResponse(400, "Expected ?mode= with a known mode.");
 
   try {
-    if ((await getCatalogState()).maintenance) return textResponse(503, "Hoidle is under maintenance.");
+    const { maintenance, disabledModes } = await getCatalogState();
+    if (disabledModes.includes(parsed.data.mode)) return textResponse(503, "This mode is turned off for now.");
+    if (maintenance) return textResponse(503, "Hoidle is under maintenance.");
     const outcome = await getClueImage(parsed.data.mode, {
       entities: createMongoEntityRepository(),
       storage: createS3ObjectStorage(),

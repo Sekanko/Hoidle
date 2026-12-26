@@ -23,7 +23,7 @@ vi.mock("@/server/db/repositories/entity.repository", () => ({ createMongoEntity
 vi.mock("@/server/storage/s3-object-storage", () => ({ createS3ObjectStorage: vi.fn() }));
 vi.mock("@/server/services/country-image.service", () => ({ replaceCountryImage: vi.fn() }));
 
-async function upload(slug: string) {
+async function upload(slug: string, headers: Record<string, string> = {}) {
   const form = new FormData();
   form.set("image", new File([new Uint8Array([1, 2, 3])], "border.png", { type: "image/png" }));
   const encoded = new Response(form);
@@ -34,6 +34,7 @@ async function upload(slug: string) {
     headers: {
       "content-type": encoded.headers.get("content-type") ?? "",
       "content-length": String(body.byteLength),
+      ...headers,
     },
   });
   return POST(request, { params: Promise.resolve({ slug }) });
@@ -41,7 +42,7 @@ async function upload(slug: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0 });
+  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0, disabledModes: [] });
 });
 
 describe("POST /api/admin/countries/[slug]/image", () => {
@@ -57,8 +58,13 @@ describe("POST /api/admin/countries/[slug]/image", () => {
     expect(updateTag).not.toHaveBeenCalled();
   });
 
+  it("refuses an upload sent by another subdomain", async () => {
+    expect((await upload("france", { "sec-fetch-site": "same-site" })).status).toBe(403);
+    expect(replaceCountryImage).not.toHaveBeenCalled();
+  });
+
   it("refuses an upload while the game is live", async () => {
-    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0, disabledModes: [] });
     const response = await upload("france");
     expect(response.status).toBe(409);
     expect(replaceCountryImage).not.toHaveBeenCalled();

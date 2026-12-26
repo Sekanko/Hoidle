@@ -8,7 +8,7 @@ import { getCatalogState } from "@/server/db/repositories/catalog-state.reposito
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
 
-import { changeColumn, changeMaintenance, saveColumnValues, saveCountry } from "./actions";
+import { changeColumn, changeMaintenance, changeModeAvailability, saveColumnValues, saveCountry } from "./actions";
 import AdminPage from "./page";
 
 const { replace, refresh } = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
@@ -28,6 +28,7 @@ vi.mock("./actions", () => ({
   createCountry: vi.fn(),
   deleteCountry: vi.fn(),
   changeMaintenance: vi.fn(),
+  changeModeAvailability: vi.fn(),
   saveColumnValues: vi.fn(),
 }));
 
@@ -48,7 +49,7 @@ function renderPage(country?: string, column?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0 });
+  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0, disabledModes: [] });
   vi.mocked(listCountries).mockResolvedValue(countries);
   vi.mocked(createMongoEntityRepository).mockReturnValue({ findBySlug } as never);
   vi.mocked(createMongoGameConfigRepository).mockReturnValue({
@@ -69,7 +70,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("AdminPage", () => {
   it("is read-only until maintenance starts", async () => {
     const user = userEvent.setup();
-    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0, disabledModes: [] });
     vi.mocked(changeMaintenance).mockResolvedValue({ ok: true, message: "Maintenance started." });
     await renderPage();
     for (const name of ["Save country", "Save border image", "Add country", "Add column"]) {
@@ -79,6 +80,17 @@ describe("AdminPage", () => {
     await user.click(screen.getByRole("button", { name: "Start maintenance" }));
     expect(changeMaintenance).toHaveBeenCalledWith(true);
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("turns modes on and off without maintenance", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0, disabledModes: ["borders"] });
+    vi.mocked(changeModeAvailability).mockResolvedValue({ ok: true, message: "Mode updated." });
+    await renderPage();
+    await user.click(screen.getByRole("button", { name: "Turn Classic off" }));
+    await user.click(screen.getByRole("button", { name: "Turn Borders on" }));
+    expect(vi.mocked(changeModeAvailability).mock.calls).toEqual([["classic", false], ["borders", true]]);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("explains why maintenance cannot end", async () => {
@@ -296,16 +308,20 @@ describe("AdminPage", () => {
     });
   });
 
-  it("moves or hides by key and disables moves past the edges", async () => {
+  it("moves or deletes by key, asking before a delete, and disables moves past the edges", async () => {
     const user = userEvent.setup();
     await renderPage();
     expect(screen.getByRole("button", { name: "Move Side up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Coast down" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Move Side down" }));
+    await screen.findByRole("status"); // The buttons stay disabled until the move is saved.
     await user.click(screen.getByRole("button", { name: "Edit Coast" }));
-    await user.click(screen.getByRole("button", { name: "Hide column" }));
+    await user.click(screen.getByRole("button", { name: "Delete column" }));
+    expect(changeColumn).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert")).toHaveTextContent("Delete Coast and its values in 2 countries?");
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
     expect(vi.mocked(changeColumn).mock.calls.map(([data]) => Object.fromEntries(data))).toEqual([
-      { intent: "down", key: "side" }, { intent: "hide", key: "coast" },
+      { intent: "down", key: "side" }, { intent: "delete", key: "coast" },
     ]);
   });
 });

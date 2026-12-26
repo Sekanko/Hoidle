@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, EyeOff, Pencil, Plus, Table2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Table2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -27,9 +27,10 @@ type ColumnEditorProps = {
 export function ColumnEditor({ columns, countries, open: values }: ColumnEditorProps) {
   const router = useRouter();
   const [editing, setEditing] = useState<AttributeDefinition | "new" | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const form = useCatalogForm(changeColumn, () => setEditing(null));
 
-  function change(key: string, intent: "up" | "down" | "hide") {
+  function change(key: string, intent: "up" | "down" | "delete") {
     const data = new FormData();
     data.set("key", key);
     data.set("intent", intent);
@@ -38,6 +39,7 @@ export function ColumnEditor({ columns, countries, open: values }: ColumnEditorP
 
   function open(column: typeof editing) {
     form.clear();
+    setConfirmingDelete(false);
     setEditing(column);
   }
 
@@ -58,10 +60,27 @@ export function ColumnEditor({ columns, countries, open: values }: ColumnEditorP
       </div>
       {editing !== "new" && (
         <div className="space-y-2 border-t border-white/15 pt-3">
-          <p className="text-xs text-white/75">Hiding removes this column from the game but keeps country values.</p>
-          <Button type="button" className={secondary} onClick={() => change(editing.key, "hide")}>
-            <EyeOff aria-hidden />Hide column
-          </Button>
+          {confirmingDelete ? (
+            <>
+              <p role="alert" className="text-sm text-red-200">
+                Delete {editing.label} and its values in {countries.length - countUnset(editing.key)} countries?
+                This cannot be undone.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" className="h-10 bg-red-800 text-white hover:bg-red-700"
+                  onClick={() => change(editing.key, "delete")}>
+                  <Trash2 aria-hidden />Confirm delete
+                </Button>
+                <Button type="button" className={secondary} onClick={() => setConfirmingDelete(false)}>
+                  Keep column
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Button type="button" className={secondary} onClick={() => setConfirmingDelete(true)}>
+              <Trash2 aria-hidden />Delete column
+            </Button>
+          )}
         </div>
       )}
     </form>

@@ -10,6 +10,7 @@ import {
   bumpCatalogRevision,
   getCatalogState,
   setMaintenance,
+  setModeEnabled,
 } from "@/server/db/repositories/catalog-state.repository";
 import { invalidateActiveEntitiesCache } from "@/server/db/repositories/entity.repository";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
@@ -21,6 +22,7 @@ import type { AttributeDefinition } from "@/shared/game-config.schema";
 import {
   changeColumn,
   changeMaintenance,
+  changeModeAvailability,
   createCountry,
   deleteCountry,
   saveColumnValues,
@@ -42,7 +44,7 @@ vi.mock("@/server/db/models/entity.model", () => ({
   },
 }));
 vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
-  bumpCatalogRevision: vi.fn(), getCatalogState: vi.fn(), setMaintenance: vi.fn(),
+  bumpCatalogRevision: vi.fn(), getCatalogState: vi.fn(), setMaintenance: vi.fn(), setModeEnabled: vi.fn(),
 }));
 vi.mock("@/server/storage/s3-object-storage", () => ({ createS3ObjectStorage: vi.fn() }));
 vi.mock("@/server/db/repositories/game-config.repository", () => ({
@@ -76,7 +78,7 @@ function storedValues(rows: Record<string, unknown>[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   invalidateActiveEntitiesCache();
-  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0 });
+  vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 0, disabledModes: [] });
   vi.mocked(createMongoGameConfigRepository).mockReturnValue(config);
   config.getAttributes.mockResolvedValue(columns);
   vi.mocked(EntityModel.exists).mockReturnValue({ collation: async () => null } as never);
@@ -96,6 +98,7 @@ describe("admin actions", () => {
     { name: "changeColumn", action: changeColumn },
     { name: "saveColumnValues", action: saveColumnValues },
     { name: "changeMaintenance", action: () => changeMaintenance(true) },
+    { name: "changeModeAvailability", action: () => changeModeAvailability("borders", false) },
   ])("guards $name before catalog access", async ({ action }) => {
     vi.mocked(requireAdmin).mockRejectedValueOnce(new Error("NEXT_NOT_FOUND"));
     await expect(action(new FormData())).rejects.toThrow("NEXT_NOT_FOUND");
@@ -108,16 +111,17 @@ describe("admin actions", () => {
     expect(config.saveAttributes).not.toHaveBeenCalled();
     expect(updateTag).not.toHaveBeenCalled();
     expect(setMaintenance).not.toHaveBeenCalled();
+    expect(setModeEnabled).not.toHaveBeenCalled();
   });
 
   it.each([
     { name: "saveCountry", action: () => saveCountry(form(country)) },
     { name: "createCountry", action: () => createCountry(form({ name: "Italy" })) },
     { name: "deleteCountry", action: () => deleteCountry("chile") },
-    { name: "changeColumn", action: () => changeColumn(form({ intent: "hide", key: "side" })) },
+    { name: "changeColumn", action: () => changeColumn(form({ intent: "delete", key: "side" })) },
     { name: "saveColumnValues", action: () => saveColumnValues(form({ key: "score", "value.chile": "1" })) },
   ])("refuses $name while the game is live", async ({ action }) => {
-    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0, disabledModes: [] });
     expect(await action()).toMatchObject({ ok: false, message: expect.stringMatching(/maintenance/i) });
     expect(EntityModel.updateOne).not.toHaveBeenCalled();
     expect(EntityModel.create).not.toHaveBeenCalled();
@@ -125,6 +129,23 @@ describe("admin actions", () => {
     expect(EntityModel.bulkWrite).not.toHaveBeenCalled();
     expect(config.saveAttributes).not.toHaveBeenCalled();
     expect(bumpCatalogRevision).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteCountry", () => {
+  it("never passes a query operator to MongoDB", async () => {
+    expect(await deleteCountry({ $ne: "" } as never)).toMatchObject({ ok: false });
+    expect(EntityModel.findOneAndDelete).not.toHaveBeenCalled();
+  });
+});
+
+describe("changeModeAvailability", () => {
+  it("switches a known mode while the game is live and rejects anything else", async () => {
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0, disabledModes: [] });
+    expect(await changeModeAvailability("borders", false)).toMatchObject({ ok: true });
+    expect(setModeEnabled).toHaveBeenCalledExactlyOnceWith("borders", false);
+    expect(await changeModeAvailability("quiz" as never, true)).toMatchObject({ ok: false });
+    expect(setModeEnabled).toHaveBeenCalledOnce();
   });
 });
 
@@ -304,6 +325,23 @@ describe("changeColumn", () => {
     );
   });
 
+  it("deletes a column together with its values in every country", async () => {
+    expect(await changeColumn(form({ intent: "delete", key: "side" }))).toMatchObject({ ok: true });
+    expect(EntityModel.updateMany).toHaveBeenCalledWith(
+      { "attributes.side": { $exists: true } }, { $unset: { "attributes.side": "" } },
+    );
+    expect(config.saveAttributes).toHaveBeenCalledWith(
+      columns.slice(1).map((column, order) => ({ ...column, order })),
+    );
+    expect(bumpCatalogRevision).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the column listed when removing its values fails", async () => {
+    vi.mocked(EntityModel.updateMany).mockRejectedValueOnce(new Error("db down"));
+    await expect(changeColumn(form({ intent: "delete", key: "side" }))).rejects.toThrow("db down");
+    expect(config.saveAttributes).not.toHaveBeenCalled();
+  });
+
   it("sets a starting value on an existing column later", async () => {
     expect(await changeColumn(form({ intent: "fill", key: "score", fill: "0" }))).toMatchObject({ ok: true });
     expect(EntityModel.updateMany).toHaveBeenCalledWith(
@@ -346,8 +384,7 @@ describe("changeColumn", () => {
   it.each([
     ["up", "groups", [1, 0, 2, 3]],
     ["down", "score", [0, 1, 3, 2]],
-    ["hide", "side", [1, 2, 3]],
-  ] as const)("applies %s and compacts order without touching countries", async (intent, key, order) => {
+      ] as const)("applies %s and compacts order without touching countries", async (intent, key, order) => {
     expect(await changeColumn(form({ intent, key }))).toMatchObject({ ok: true });
     expect(config.saveAttributes).toHaveBeenCalledWith(
       order.map((index, order) => ({ ...columns[index], order })),
@@ -359,7 +396,7 @@ describe("changeColumn", () => {
     { ...add, key: "side" }, { ...add, key: "a.b" }, { ...add, key: "constructor" },
     { ...add, key: "prototype" }, { ...add, options: "One, One" },
     { ...add, label: " " }, { ...add, type: "date" }, { ...add, type: "number" },
-    { ...add, intent: "edit", key: "side" }, { intent: "hide", key: "unknown" },
+    { ...add, intent: "edit", key: "side" }, { intent: "delete", key: "unknown" },
     { intent: "up", key: "side" }, { intent: "down", key: "coast" },
   ])("rejects invalid column changes: %o", async (fields) => {
     expect(await changeColumn(form(fields))).toMatchObject({ ok: false });

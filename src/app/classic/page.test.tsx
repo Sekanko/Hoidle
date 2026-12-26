@@ -10,7 +10,7 @@ import ClassicPage from "./page";
 vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
-  getCatalogState: vi.fn(async () => ({ maintenance: false, revision: 0 })),
+  getCatalogState: vi.fn(async () => ({ maintenance: false, revision: 0, disabledModes: [] })),
 }));
 vi.mock("@/server/auth/current-user", () => ({ getCurrentUser: async () => ({ id: "a" }) }));
 vi.mock("@/server/services/game-catalog.service", () => ({
@@ -19,8 +19,21 @@ vi.mock("@/server/services/game-catalog.service", () => ({
 }));
 
 describe("ClassicPage", () => {
+  it("shows a notice instead of the board when the mode is turned off", async () => {
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: false, revision: 0, disabledModes: ["classic"] });
+    render(await ClassicPage());
+    expect(screen.getByRole("heading", { name: "Classic mode is unavailable" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("offers the other mode after a win only while it is available", async () => {
+    expect((await ClassicPage()).props.nextMode).toBe("borders");
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: false, revision: 0, disabledModes: ["borders"] });
+    expect((await ClassicPage()).props.nextMode).toBeUndefined();
+  });
+
   it("shows a notice instead of the board during maintenance", async () => {
-    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: true, revision: 4 });
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: true, revision: 4, disabledModes: [] });
     render(await ClassicPage());
     expect(screen.getByRole("heading", { name: "Maintenance in progress" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();

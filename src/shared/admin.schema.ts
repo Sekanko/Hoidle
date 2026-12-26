@@ -34,7 +34,7 @@ export const columnChangeSchema = z.discriminatedUnion("intent", [
   z.strictObject({ intent: z.literal("add"), ...details, type: attributeDefinitionSchema.shape.type }),
   z.strictObject({ intent: z.literal("edit"), ...details }),
   z.strictObject({ intent: z.literal("fill"), key, fill: z.string() }),
-  z.strictObject({ intent: z.enum(["up", "down", "hide"]), key }),
+  z.strictObject({ intent: z.enum(["up", "down", "delete"]), key }),
 ]);
 
 export const countrySchema = z.object({

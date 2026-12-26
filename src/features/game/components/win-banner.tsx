@@ -7,7 +7,8 @@ import type { GameMode } from "@/shared/game-modes";
 import { ModeCard } from "./mode-card";
 
 type WinBannerProps = {
-  nextMode: GameMode;
+  /** Left out when the other mode is turned off. */
+  nextMode?: GameMode;
 };
 
 export function WinBanner({ nextMode }: WinBannerProps) {
@@ -26,8 +27,12 @@ export function WinBanner({ nextMode }: WinBannerProps) {
       <h2 id="win-banner-title" className="text-4xl font-medium sm:text-[2.5rem]">
         You win!
       </h2>
-      <p className="mt-2 mb-4 text-2xl font-medium sm:text-[2rem]">Check out the other mode</p>
-      <ModeCard mode={nextMode} className="mx-auto w-[min(50vw,220px)]" />
+      {nextMode && (
+        <>
+          <p className="mt-2 mb-4 text-2xl font-medium sm:text-[2rem]">Check out the other mode</p>
+          <ModeCard mode={nextMode} className="mx-auto w-[min(50vw,220px)]" />
+        </>
+      )}
     </section>
   );
 }

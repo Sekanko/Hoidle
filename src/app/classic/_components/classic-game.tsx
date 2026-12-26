@@ -5,6 +5,7 @@ import { GuessForm } from "@/features/game/components/guess-form";
 import { WinBanner } from "@/features/game/components/win-banner";
 import { useDailyGame } from "@/features/game/hooks/use-daily-game";
 import { useClassicGameStore } from "@/features/game/stores/daily-game.store";
+import type { GameMode } from "@/shared/game-modes";
 import type { ClassicColumn, GuessOption } from "@/shared/guess.schema";
 
 import { ClassicResultsTable } from "./classic-results-table";
@@ -15,9 +16,11 @@ type ClassicGameProps = {
   options: GuessOption[];
   /** Catalog version this page was rendered from. */
   revision?: number;
+  /** The mode offered after a win. */
+  nextMode?: GameMode;
 };
 
-export function ClassicGame({ columns, options, playerId, revision = 0 }: ClassicGameProps) {
+export function ClassicGame({ columns, options, playerId, revision = 0, nextMode }: ClassicGameProps) {
   const game = useDailyGame("classic", useClassicGameStore, revision, playerId);
 
   return (
@@ -36,7 +39,7 @@ export function ClassicGame({ columns, options, playerId, revision = 0 }: Classi
         animatingSlug={game.animatingSlug}
         onRevealed={game.finishAnimation}
       />
-      {game.showWinBanner && <WinBanner nextMode="borders" />}
+      {game.showWinBanner && <WinBanner nextMode={nextMode} />}
     </article>
   );
 }

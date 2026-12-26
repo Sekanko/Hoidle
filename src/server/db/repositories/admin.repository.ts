@@ -57,7 +57,7 @@ export async function updateCountry(
   attributes: Record<string, AttributeValue>,
 ) {
   await connectToDatabase();
-  // Replacing the Mixed object here would erase every hidden column.
+  // Replacing the Mixed object here would erase values of columns that are no longer defined.
   const fields = Object.entries(attributes).map(([key, value]) => [`attributes.${key}`, value]);
   const result = await EntityModel.updateOne(
     { slug },
@@ -81,6 +81,14 @@ export async function fillMissingValues(key: string, value: AttributeValue): Pro
   const path = `attributes.${key}`;
   // Matching null also matches documents where the field does not exist.
   await EntityModel.updateMany({ [path]: { $in: [null, ...PLACEHOLDER_VALUES] } }, { $set: { [path]: value } });
+  invalidateActiveEntitiesCache();
+}
+
+/** Permanently removes one column's values from every country. */
+export async function removeColumnValues(key: string): Promise<void> {
+  await connectToDatabase();
+  const path = `attributes.${key}`;
+  await EntityModel.updateMany({ [path]: { $exists: true } }, { $unset: { [path]: "" } });
   invalidateActiveEntitiesCache();
 }
 

@@ -43,7 +43,7 @@ describe("POST /api/game/guess", () => {
   beforeEach(() => {
     resetRateLimitersForTests();
     vi.mocked(getCurrentUser).mockResolvedValue(null);
-    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 7 });
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 7, disabledModes: [] });
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
     vi.mocked(submitGuess).mockResolvedValue({ ok: true, response: RESPONSE });
   });
@@ -71,13 +71,28 @@ describe("POST /api/game/guess", () => {
   });
 
   it("refuses every guess during maintenance without checking or recording it", async () => {
-    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 7 });
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: true, revision: 7, disabledModes: [] });
     vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1", name: null, image: null, isAdmin: true });
     const response = await POST(post({ mode: "classic", slug: "chile" }));
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({ error: { code: "MAINTENANCE" } });
     expect(submitGuess).not.toHaveBeenCalled();
     expect(recordGuess).not.toHaveBeenCalled();
+  });
+
+  it("refuses an oversized body", async () => {
+    const response = await POST(post({ mode: "classic", slug: "chile", padding: "x".repeat(5_000) }));
+    expect(response.status).toBe(400);
+    expect(submitGuess).not.toHaveBeenCalled();
+  });
+
+  it("refuses guesses only for a mode that is turned off", async () => {
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 7, disabledModes: ["borders"] });
+    const response = await POST(post({ mode: "borders", slug: "chile" }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "MODE_DISABLED" } });
+    expect(submitGuess).not.toHaveBeenCalled();
+    expect((await POST(post({ mode: "classic", slug: "chile" }))).status).toBe(200);
   });
 
   it("records a signed-in player's verified guess, including misses", async () => {

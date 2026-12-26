@@ -1,4 +1,4 @@
-import { Columns3, Globe } from "lucide-react";
+import { Columns3, Gamepad2, Globe } from "lucide-react";
 import type { Metadata } from "next";
 
 import { requireAdmin } from "@/server/auth/current-user";
@@ -12,6 +12,7 @@ import { ColumnEditor } from "./_components/column-editor";
 import { CountryEditor } from "./_components/country-editor";
 import { CountryList } from "./_components/country-list";
 import { MaintenancePanel } from "./_components/maintenance-panel";
+import { ModePanel } from "./_components/mode-panel";
 
 export const metadata: Metadata = { title: "Country catalog | Hoidle", robots: { index: false } };
 
@@ -20,7 +21,7 @@ const heading = "mb-4 flex items-center gap-2 text-xl font-semibold [&_svg]:size
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   await requireAdmin();
-  const [{ country, column }, countries, columns, { maintenance }] = await Promise.all([
+  const [{ country, column }, countries, columns, { maintenance, disabledModes }] = await Promise.all([
     searchParams, listCountries(), createMongoGameConfigRepository().getAttributes(),
     getCatalogState(),
   ]);
@@ -71,6 +72,10 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           <ColumnEditor columns={columns} countries={listed} open={openColumn && columnValues
             ? { column: openColumn, countries: columnValues } : undefined} />
         </fieldset>
+      </section>
+      <section className={`${card} mt-5`}>
+        <h2 className={heading}><Gamepad2 aria-hidden />Game modes</h2>
+        <ModePanel disabledModes={disabledModes} />
       </section>
     </div>
   );

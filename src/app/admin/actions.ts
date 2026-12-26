@@ -9,6 +9,7 @@ import {
   countryNameTaken,
   fillMissingValues,
   insertCountry,
+  removeColumnValues,
   removeCountry,
   setColumnValues,
   slugTaken,
@@ -18,6 +19,7 @@ import {
   bumpCatalogRevision,
   getCatalogState,
   setMaintenance,
+  setModeEnabled,
 } from "@/server/db/repositories/catalog-state.repository";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
 import { createMongoGameConfigRepository } from "@/server/db/repositories/game-config.repository";
@@ -32,6 +34,7 @@ import {
 import { CATALOG_CACHE_TAGS } from "@/server/services/game-catalog.service";
 import { createS3ObjectStorage } from "@/server/storage/s3-object-storage";
 import { countrySchema } from "@/shared/admin.schema";
+import { GAME_MODES, type GameMode } from "@/shared/game-modes";
 
 type CacheTag = (typeof CATALOG_CACHE_TAGS)[keyof typeof CATALOG_CACHE_TAGS];
 
@@ -51,6 +54,13 @@ export async function changeMaintenance(active: boolean) {
   }
   await setMaintenance(active === true);
   return { ok: true, message: active ? "Maintenance started." : "Maintenance ended." };
+}
+
+export async function changeModeAvailability(mode: GameMode, enabled: boolean) {
+  await requireAdmin();
+  if (!GAME_MODES.includes(mode)) return { ok: false, message: "There is no such mode." };
+  await setModeEnabled(mode, enabled === true);
+  return { ok: true, message: "Mode updated." };
 }
 
 export async function saveCountry(data: FormData) {
@@ -94,7 +104,9 @@ export async function createCountry(data: FormData) {
 export async function deleteCountry(slug: string) {
   await requireAdmin();
   if (!(await getCatalogState()).maintenance) return MAINTENANCE_REQUIRED;
-  const removed = await removeCountry(slug);
+  // Arguments of a Server Action are untrusted: an object here would become a MongoDB query operator.
+  const target = countrySchema.shape.slug.safeParse(slug);
+  const removed = target.success && await removeCountry(target.data);
   if (!removed) return { ok: false as const, message: "This country no longer exists." };
   if (removed.mediaKey) {
     await createS3ObjectStorage().deleteObject(removed.mediaKey).catch((error: unknown) => {
@@ -114,9 +126,11 @@ export async function changeColumn(data: FormData) {
 
   // Values first: a failure in between leaves an unused value, never a column without values.
   if (change.fill) await fillMissingValues(change.fill.key, change.fill.value);
+  // Same order for a delete: if it stops halfway, the column is still listed and can be deleted again.
+  if (change.deletedKey) await removeColumnValues(change.deletedKey);
   await config.saveAttributes(change.columns);
   await catalogChanged(CATALOG_CACHE_TAGS.gameConfig, CATALOG_CACHE_TAGS.entities);
-  return { ok: true, message: "Columns updated." };
+  return { ok: true, message: change.deletedKey ? "Column deleted." : "Columns updated." };
 }
 
 export async function saveColumnValues(data: FormData) {

@@ -11,7 +11,7 @@ import { GET } from "./route";
 
 vi.mock("@/server/services/clue-image.service", () => ({ getClueImage: vi.fn() }));
 vi.mock("@/server/db/repositories/catalog-state.repository", () => ({
-  getCatalogState: vi.fn(async () => ({ maintenance: false, revision: 0 })),
+  getCatalogState: vi.fn(async () => ({ maintenance: false, revision: 0, disabledModes: [] })),
 }));
 vi.mock("@/server/env", () => ({ getServerEnv: vi.fn() }));
 vi.mock("@/server/db/repositories/entity.repository", () => ({
@@ -34,7 +34,7 @@ describe("GET /api/game/clue-image", () => {
   beforeEach(() => {
     resetRateLimitersForTests();
     vi.mocked(getServerEnv).mockReturnValue("secret-from-env-123");
-    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0 });
+    vi.mocked(getCatalogState).mockResolvedValue({ maintenance: false, revision: 0, disabledModes: [] });
     vi.mocked(getClueImage).mockResolvedValue({ ok: true, image: Buffer.from("webp-bytes") });
   });
 
@@ -53,11 +53,18 @@ describe("GET /api/game/clue-image", () => {
   });
 
   it("hides the clue during maintenance", async () => {
-    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: true, revision: 0 });
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: true, revision: 0, disabledModes: [] });
     vi.mocked(getClueImage).mockClear();
     const response = await GET(get("?mode=borders"));
     expect(response.status).toBe(503);
     expectNoStore(response);
+    expect(getClueImage).not.toHaveBeenCalled();
+  });
+
+  it("hides the clue of a mode that is turned off", async () => {
+    vi.mocked(getCatalogState).mockResolvedValueOnce({ maintenance: false, revision: 0, disabledModes: ["borders"] });
+    vi.mocked(getClueImage).mockClear();
+    expect((await GET(get("?mode=borders"))).status).toBe(503);
     expect(getClueImage).not.toHaveBeenCalled();
   });
 
