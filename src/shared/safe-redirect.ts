@@ -17,5 +17,7 @@ export function safeRedirectPath(value: unknown, fallback = "/"): string {
   if (url.origin !== PLACEHOLDER_ORIGIN || url.pathname === "/login" || url.pathname.startsWith("/api/auth")) {
     return fallback;
   }
+  // Resolving dot segments can create a new leading "//": "/.//host" becomes "//host".
+  if (url.pathname.startsWith("//")) return fallback;
   return `${url.pathname}${url.search}${url.hash}`;
 }

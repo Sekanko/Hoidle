@@ -3,6 +3,7 @@ import "server-only";
 import { type InferSchemaType, model, models, Schema } from "mongoose";
 
 import { ATTRIBUTE_TYPES } from "@/shared/game-config.schema";
+import { GAME_MODES } from "@/shared/game-modes";
 
 export const GAME_CONFIG_ID = "game-config";
 
@@ -21,6 +22,9 @@ const gameConfigSchema = new Schema(
   {
     _id: { type: String, default: GAME_CONFIG_ID },
     attributes: { type: [attributeDefinitionSchema], default: [] },
+    maintenance: { type: Boolean, default: false },
+    revision: { type: Number, default: 0 },
+    disabledModes: { type: [String], enum: GAME_MODES, default: [] },
   },
   { timestamps: true, collection: "gameconfig" },
 );

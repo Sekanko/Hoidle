@@ -31,3 +31,10 @@ describe("safeRedirectPath", () => {
     expect(safeRedirectPath("https://evil.example", "/classic")).toBe("/classic");
   });
 });
+
+describe("safeRedirectPath with dot segments", () => {
+  it.each(["/.//evil.example", "/x/..//evil.example", "/%2e//evil.example"])(
+    "refuses %s, which resolves to another host", (value) => {
+      expect(safeRedirectPath(value)).toBe("/");
+    });
+});

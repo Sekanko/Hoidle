@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { GameMode } from "@/shared/game-modes";
@@ -13,13 +14,20 @@ import { createDailyGameStore, type DailyGameStore, selectHasWon } from "../stor
  * Shared game loop: restores saved progress after mount, clears it when the Warsaw day changes,
  * sends guesses to the BFF and tracks which new row is still animating in.
  */
-export function useDailyGame(mode: GameMode, guestStore: DailyGameStore, playerId?: string) {
+export function useDailyGame(
+  mode: GameMode,
+  guestStore: DailyGameStore,
+  pageRevision: number,
+  playerId?: string,
+) {
+  const router = useRouter();
   const store = useMemo(
     () => playerId ? createDailyGameStore(mode, playerId) : guestStore,
     [mode, playerId, guestStore],
   );
   const rows = store((state) => state.rows);
   const puzzleDate = store((state) => state.puzzleDate);
+  const revision = store((state) => state.revision);
   const hasWon = store(selectHasWon);
   const addGuess = store((state) => state.addGuess);
 
@@ -29,7 +37,7 @@ export function useDailyGame(mode: GameMode, guestStore: DailyGameStore, playerI
   const [animatingSlug, setAnimatingSlug] = useState<string | null>(null);
 
   useEffect(() => {
-    const syncDay = () => store.getState().syncPuzzleDate(getPuzzleDate(new Date()));
+    const syncDay = () => store.getState().syncPuzzleDate(getPuzzleDate(new Date()), pageRevision);
 
     let active = true;
     void Promise.resolve(store.persist.rehydrate()).then(() => {
@@ -46,7 +54,7 @@ export function useDailyGame(mode: GameMode, guestStore: DailyGameStore, playerI
       active = false;
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [store]);
+  }, [store, pageRevision]);
 
   const guessedSlugs = useMemo(() => new Set(rows.map((row) => row.guess.slug)), [rows]);
 
@@ -63,11 +71,14 @@ export function useDailyGame(mode: GameMode, guestStore: DailyGameStore, playerI
     }
     setAnimatingSlug(result.response.guess.slug);
     addGuess(result.response);
+    // The catalog was edited after this page loaded; fetch the current columns and countries.
+    if (result.response.revision !== pageRevision) router.refresh();
   };
 
   return {
     rows,
     puzzleDate,
+    revision,
     hasWon,
     hydrated,
     error,

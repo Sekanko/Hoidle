@@ -75,6 +75,9 @@ type Deps = {
   keys?: JWTVerifyGetKey;
 };
 
+/** Signed-in requests wait for SekankoAuth when roles need a refresh, so an answer must not take forever. */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 const metadataCache = new Map<string, Promise<SekankoMetadata>>();
 const jwksCache = new Map<string, JWTVerifyGetKey>();
 
@@ -94,6 +97,7 @@ export function createSekankoClient(
       },
       body: new URLSearchParams(form),
       cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
   async function signingKeys(): Promise<JWTVerifyGetKey> {
@@ -174,7 +178,7 @@ function loadMetadata(issuer: string, fetchImpl: typeof fetch): Promise<SekankoM
 
 async function fetchMetadata(issuer: string, fetchImpl: typeof fetch): Promise<SekankoMetadata> {
   const url = new URL(".well-known/openid-configuration", issuer.endsWith("/") ? issuer : `${issuer}/`);
-  const response = await fetchImpl(url, { cache: "no-store" });
+  const response = await fetchImpl(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) {
     throw new Error(`SekankoAuth discovery answered ${response.status}`);
   }

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
 import { getServerEnv } from "@/server/env";
 import { enforceRateLimit, RATE_LIMITS } from "@/server/rate-limit";
@@ -21,6 +22,9 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!parsed.success) return textResponse(400, "Expected ?mode= with a known mode.");
 
   try {
+    const { maintenance, disabledModes } = await getCatalogState();
+    if (disabledModes.includes(parsed.data.mode)) return textResponse(503, "This mode is turned off for now.");
+    if (maintenance) return textResponse(503, "Hoidle is under maintenance.");
     const outcome = await getClueImage(parsed.data.mode, {
       entities: createMongoEntityRepository(),
       storage: createS3ObjectStorage(),

@@ -17,7 +17,7 @@ export type GuessServiceDeps = {
 };
 
 export type GuessOutcome =
-  | { ok: true; response: GuessResponse }
+  | { ok: true; response: Omit<GuessResponse, "revision"> }
   | { ok: false; code: "UNKNOWN_ENTITY" | "NO_PUZZLE" };
 
 /** Entities players can type into the guess form. */

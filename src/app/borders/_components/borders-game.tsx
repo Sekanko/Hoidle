@@ -9,6 +9,7 @@ import { WinBanner } from "@/features/game/components/win-banner";
 import { useDailyGame } from "@/features/game/hooks/use-daily-game";
 import { useBordersGameStore } from "@/features/game/stores/daily-game.store";
 import { clueImageUrl } from "@/shared/clue-image.schema";
+import type { GameMode } from "@/shared/game-modes";
 import type { GuessOption } from "@/shared/guess.schema";
 
 // Stored silhouettes are 5600×2400; the clue is scaled to 1200 px wide.
@@ -18,12 +19,16 @@ const CLUE_HEIGHT = 514;
 type BordersGameProps = {
   playerId?: string;
   options: GuessOption[];
+  /** Catalog version this page was rendered from. */
+  revision?: number;
+  /** The mode offered after a win. */
+  nextMode?: GameMode;
 };
 
-export function BordersGame({ options, playerId }: BordersGameProps) {
-  const game = useDailyGame("borders", useBordersGameStore, playerId);
+export function BordersGame({ options, playerId, revision = 0, nextMode }: BordersGameProps) {
+  const game = useDailyGame("borders", useBordersGameStore, revision, playerId);
   const [failedClue, setFailedClue] = useState<string | null>(null);
-  const clueSrc = game.puzzleDate ? clueImageUrl("borders", game.puzzleDate) : null;
+  const clueSrc = game.puzzleDate ? clueImageUrl("borders", game.puzzleDate, game.revision) : null;
 
   return (
     <article className="flex w-full flex-col items-center">
@@ -63,7 +68,7 @@ export function BordersGame({ options, playerId }: BordersGameProps) {
         animatingSlug={game.animatingSlug}
         onRevealed={game.finishAnimation}
       />
-      {game.showWinBanner && <WinBanner nextMode="classic" />}
+      {game.showWinBanner && <WinBanner nextMode={nextMode} />}
     </article>
   );
 }

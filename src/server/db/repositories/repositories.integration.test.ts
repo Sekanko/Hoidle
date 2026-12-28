@@ -9,12 +9,16 @@ import { EntityModel } from "../models/entity.model";
 import { GameConfigModel } from "../models/game-config.model";
 import {
   countryNameTaken,
+  fillMissingValues,
   getStoredValues,
   insertCountry,
   listCountries,
+  removeColumnValues,
   removeCountry,
+  setColumnValues,
   updateCountry,
 } from "./admin.repository";
+import { bumpCatalogRevision, getCatalogState, setMaintenance, setModeEnabled } from "./catalog-state.repository";
 import { createMongoEntityRepository, type EntityUpsert } from "./entity.repository";
 import { createMongoGameConfigRepository } from "./game-config.repository";
 
@@ -63,6 +67,25 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
 
       await expect(gameConfig.getAttributes()).resolves.toEqual([definitions[0]]);
       await expect(GameConfigModel.countDocuments()).resolves.toBe(1);
+    });
+
+    it("keeps maintenance and revision apart from the columns", async () => {
+      expect(await getCatalogState()).toEqual({ maintenance: false, revision: 0, disabledModes: [] });
+      await setMaintenance(true);
+      await bumpCatalogRevision();
+      await gameConfig.saveAttributes(definitions);
+      expect(await getCatalogState()).toEqual({ maintenance: true, revision: 1, disabledModes: [] });
+      await setMaintenance(false);
+      expect(await getCatalogState()).toEqual({ maintenance: false, revision: 1, disabledModes: [] });
+      expect(await gameConfig.getAttributes()).toHaveLength(2);
+    });
+
+    it("turns single modes off and on again", async () => {
+      await setModeEnabled("borders", false);
+      await setModeEnabled("borders", false);
+      expect((await getCatalogState()).disabledModes).toEqual(["borders"]);
+      await setModeEnabled("borders", true);
+      expect((await getCatalogState()).disabledModes).toEqual([]);
     });
 
     it("rejects invalid definitions without writing", async () => {
@@ -127,7 +150,7 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
     it("preserves hidden fields and publication dates when an admin edits visible values", async () => {
       await entities.upsertBySlug([row("chile", { attributes: { hidden: ["South"], score: 5 } })]);
       expect(await updateCountry("chile", "Chile", { score: 0, coast: false })).toBe(true);
-      expect(await listCountries()).toEqual([{ slug: "chile", name: "Chile" }]);
+      expect(await listCountries()).toMatchObject([{ slug: "chile", name: "Chile" }]);
       expect(await countryNameTaken("chile", "Chile")).toBe(false);
       expect(await countryNameTaken("peru", "CHILE")).toBe(true);
       expect(await getStoredValues("hidden")).toEqual([["South"]]);
@@ -139,12 +162,32 @@ describe.skipIf(!testUri)("Mongo repositories (integration)", () => {
       expect(await updateCountry("missing", "Missing", {})).toBe(false);
     });
 
+    it("fills only missing values of a column and then sets them per country", async () => {
+      await entities.upsertBySlug([
+        row("chile", { attributes: { tree: "Own" } }),
+        row("peru", { attributes: { tree: "—" } }),
+        row("cuba", { attributes: {} }),
+      ]);
+      await fillMissingValues("tree", "Generic");
+      const values = async () => (await listCountries()).map(({ slug, attributes }) => [slug, attributes.tree]);
+      expect(await values()).toEqual([["chile", "Own"], ["cuba", "Generic"], ["peru", "Generic"]]);
+      await setColumnValues("tree", new Map([["peru", "Inca"], ["missing", "x"]]));
+      expect(await values()).toEqual([["chile", "Own"], ["cuba", "Generic"], ["peru", "Inca"]]);
+    });
+
+    it("removes one column's values and leaves the others", async () => {
+      await entities.upsertBySlug([row("chile", { attributes: { tree: "Own", score: 1 } }), row("peru")]);
+      await removeColumnValues("tree");
+      expect(await getStoredValues("tree")).toEqual([]);
+      expect(await entities.findBySlug("chile")).toMatchObject({ attributes: { score: 1 } });
+    });
+
     it("adds a country and deletes it together with its border image key", async () => {
       await insertCountry({ name: "Atlantis", slug: "atlantis", attributes: { score: 1 }, publishedAt: published });
       const media = { s3Key: "entities/atlantis.webp", cropFocus: { x: 0.5, y: 0.5, rotation: 0 } };
       await entities.setMedia("atlantis", media);
 
-      expect(await listCountries()).toContainEqual({ name: "Atlantis", slug: "atlantis" });
+      expect(await listCountries()).toContainEqual({ name: "Atlantis", slug: "atlantis", attributes: { score: 1 } });
       expect(await removeCountry("atlantis")).toEqual({ mediaKey: media.s3Key });
       expect(await entities.findBySlug("atlantis")).toBeNull();
       expect(await removeCountry("atlantis")).toBeNull();

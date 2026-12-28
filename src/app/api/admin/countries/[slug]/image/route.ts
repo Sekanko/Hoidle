@@ -1,7 +1,10 @@
-import { updateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 
 import { requireAdmin } from "@/server/auth/current-user";
+import { bumpCatalogRevision, getCatalogState } from "@/server/db/repositories/catalog-state.repository";
 import { createMongoEntityRepository } from "@/server/db/repositories/entity.repository";
+import { isCrossOrigin } from "@/server/request-guards";
+import { MAINTENANCE_REQUIRED } from "@/server/services/admin-catalog.service";
 import { replaceCountryImage } from "@/server/services/country-image.service";
 import { CATALOG_CACHE_TAGS } from "@/server/services/game-catalog.service";
 import { WEBP_CONTENT_TYPE } from "@/server/services/image-processor.service";
@@ -29,9 +32,12 @@ export async function GET(_request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
+  if (isCrossOrigin(request)) return json(403, "Upload images from the admin panel.");
   await requireAdmin();
   const { slug } = await params;
   if (!SLUG_PATTERN.test(slug)) return json(404, "This country does not exist.");
+
+  if (!(await getCatalogState()).maintenance) return json(409, MAINTENANCE_REQUIRED.message);
 
   const contentLength = request.headers.get("content-length");
   const declaredLength = contentLength === null || contentLength.trim() === "" ? Number.NaN : Number(contentLength);
@@ -47,7 +53,9 @@ export async function POST(request: Request, { params }: Context) {
     storage: createS3ObjectStorage(),
   });
   if (!result.ok) return json(400, result.message);
-  updateTag(CATALOG_CACHE_TAGS.entities);
+  // updateTag throws outside Server Actions; { expire: 0 } is its Route Handler equivalent (immediate expiry).
+  revalidateTag(CATALOG_CACHE_TAGS.entities, { expire: 0 });
+  await bumpCatalogRevision();
   return Response.json(result, { headers: NO_STORE });
 }
 

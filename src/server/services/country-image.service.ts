@@ -35,6 +35,11 @@ export async function replaceCountryImage(
     await storage.deleteObject(key);
     return { ok: false as const, message: "This country no longer exists." };
   }
-  if (country.media && country.media.s3Key !== key) await storage.deleteObject(country.media.s3Key);
+  if (country.media && country.media.s3Key !== key) {
+    // The new image is already live; a leftover object must not turn the upload into an error.
+    await storage.deleteObject(country.media.s3Key).catch((error: unknown) => {
+      console.error("Could not delete the previous border image", error);
+    });
+  }
   return { ok: true as const, message: "Border image saved." };
 }

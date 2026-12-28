@@ -9,6 +9,12 @@ describe("clueImageUrl", () => {
     );
   });
 
+  it("changes after a catalog edit", () => {
+    expect(clueImageUrl("borders", "2026-12-15", 3)).toBe(
+      "/api/game/clue-image?mode=borders&day=2026-12-15&rev=3",
+    );
+  });
+
   it("changes when the puzzle day changes", () => {
     expect(clueImageUrl("borders", "2026-12-15")).not.toBe(clueImageUrl("borders", "2026-12-16"));
   });

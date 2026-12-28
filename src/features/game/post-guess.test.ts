@@ -5,6 +5,7 @@ import type { GuessResponse } from "@/shared/guess.schema";
 import { GUESS_FAILED_MESSAGE, postGuess } from "./post-guess";
 
 const RESPONSE: GuessResponse = {
+  revision: 0,
   puzzleDate: "2026-12-14",
   correct: false,
   guess: { slug: "poland", name: "Poland", values: { stability: 50 } },

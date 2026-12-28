@@ -6,15 +6,27 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { AttributeDefinition } from "@/shared/game-config.schema";
 import type { GuessOption } from "@/shared/guess.schema";
 
 import { createCountry } from "../actions";
 import { field, label, primary, secondary, useCatalogForm } from "./form";
 
-export function CountryList({ countries, selected }: { countries: GuessOption[]; selected?: string }) {
+/** `missing` holds the keys of the columns the country has no value for. */
+export type ListedCountry = GuessOption & { missing: string[] };
+
+const ANY = "*";
+
+export function CountryList({ countries, columns, selected, editable }: {
+  countries: ListedCountry[];
+  columns: AttributeDefinition[];
+  selected?: string;
+  editable: boolean;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [adding, setAdding] = useState(countries.length === 0);
+  const [filter, setFilter] = useState("");
+  const [adding, setAdding] = useState(false);
   const form = useCatalogForm(createCountry, (result) => {
     if (!result.slug) return;
     setAdding(false);
@@ -22,12 +34,23 @@ export function CountryList({ countries, selected }: { countries: GuessOption[];
     router.refresh();
   });
 
+  // An empty catalog has nothing to pick, so the form stays open even after the last country is deleted.
+  const showForm = editable && (adding || countries.length === 0);
+
+  const labels = new Map(columns.map(({ key, label }) => [key, label]));
+  const incomplete = countries.filter(({ missing }) => missing.length > 0).length;
+  const gaps = columns
+    .map(({ key, label }) => ({ key, label, count: countries.filter(({ missing }) => missing.includes(key)).length }))
+    .filter(({ count }) => count > 0);
+  // Once the last gap is closed its option disappears, and the full list comes back.
+  const activeFilter = filter === ANY ? (incomplete ? ANY : "") : gaps.some(({ key }) => key === filter) ? filter : "";
+
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("en");
-    if (!needle) return countries;
-    return countries.filter((country) =>
-      country.name.toLocaleLowerCase("en").includes(needle) || country.slug.includes(needle));
-  }, [countries, query]);
+    return countries.filter(({ name, slug, missing }) =>
+      (!needle || name.toLocaleLowerCase("en").includes(needle) || slug.includes(needle)) &&
+      (!activeFilter || (activeFilter === ANY ? missing.length > 0 : missing.includes(activeFilter))));
+  }, [countries, query, activeFilter]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -46,7 +69,18 @@ export function CountryList({ countries, selected }: { countries: GuessOption[];
         </span>
       </label>
 
-      {adding ? (
+      {incomplete > 0 && (
+        <select className={`${field} shrink-0`} aria-label="Filter countries" value={activeFilter}
+          onChange={(event) => setFilter(event.target.value)}>
+          <option value="">All countries ({countries.length})</option>
+          <option value={ANY}>Any value not set ({incomplete})</option>
+          {gaps.map(({ key, label, count }) => (
+            <option key={key} value={key}>{label} not set ({count})</option>
+          ))}
+        </select>
+      )}
+
+      {showForm ? (
         <form method="post" onSubmit={form.onSubmit} onChange={form.clear} className="shrink-0 space-y-3 rounded-xl border border-[#d9c698]/30 bg-black/15 p-3">
           <label className={label}>
             New country
@@ -63,7 +97,7 @@ export function CountryList({ countries, selected }: { countries: GuessOption[];
           </div>
         </form>
       ) : (
-        <Button className={`${secondary} shrink-0 self-start`} onClick={() => setAdding(true)}>
+        <Button className={`${secondary} shrink-0 self-start`} disabled={!editable} onClick={() => setAdding(true)}>
           <Plus aria-hidden />Add country
         </Button>
       )}
@@ -85,11 +119,19 @@ export function CountryList({ countries, selected }: { countries: GuessOption[];
               <span className={`block text-xs ${country.slug === selected ? "text-[#242922]/70" : "text-white/50"}`}>
                 {country.slug}
               </span>
+              {country.missing.length > 0 && (
+                <span className={`mt-1 block text-xs font-medium wrap-anywhere ${
+                  country.slug === selected ? "text-red-900" : "text-amber-300"}`}>
+                  Not set: {country.missing.map((key) => labels.get(key)).join(", ")}
+                </span>
+              )}
             </button>
           </li>
         ))}
       </ul>
-      {visible.length === 0 && <p className="text-sm text-white/70">No matching countries.</p>}
+      {visible.length === 0 && (
+        <p className="text-sm text-white/70">{countries.length ? "No matching countries." : "No countries yet."}</p>
+      )}
     </div>
   );
 }

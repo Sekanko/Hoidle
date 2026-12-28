@@ -5,6 +5,7 @@ import {
   wasSecurityEventProcessed,
 } from "@/server/db/repositories/security-event.repository";
 import { enforceRateLimit, RATE_LIMITS } from "@/server/rate-limit";
+import { readLimitedText } from "@/server/request-guards";
 
 const SECEVENT = "application/secevent+jwt";
 const MAX_TOKEN_LENGTH = 20_000;
@@ -17,8 +18,8 @@ export async function POST(request: Request): Promise<Response> {
   if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== SECEVENT) {
     return reject(415);
   }
-  const token = await request.text();
-  if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+  const token = await readLimitedText(request, MAX_TOKEN_LENGTH).catch(() => null);
+  if (!token) {
     return reject(400);
   }
 

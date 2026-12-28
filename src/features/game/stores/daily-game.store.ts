@@ -9,19 +9,25 @@ export type GuessRow = Pick<GuessResponse, "correct" | "guess" | "results">;
 export type DailyGameState = {
   /** Warsaw puzzle day the rows belong to; rows from another day are dropped. */
   puzzleDate: string | null;
+  /** Catalog version the rows were checked against; rows from an older one are dropped. */
+  revision: number;
   /** Newest guess first. */
   rows: GuessRow[];
 };
 
 type DailyGameActions = {
-  syncPuzzleDate: (puzzleDate: string) => void;
+  syncPuzzleDate: (puzzleDate: string, revision?: number) => void;
   addGuess: (response: GuessResponse) => void;
 };
 
-export const initialDailyGameState: DailyGameState = { puzzleDate: null, rows: [] };
+export const initialDailyGameState: DailyGameState = { puzzleDate: null, revision: 0, rows: [] };
 
 export function storageKeyFor(mode: GameMode, playerId?: string): string {
   return playerId ? `hoidle:${mode}:${playerId}` : `hoidle:${mode}`;
+}
+
+function isCurrent(state: DailyGameState, puzzleDate: string, revision: number) {
+  return state.puzzleDate === puzzleDate && revision <= state.revision;
 }
 
 // skipHydration: the server renders an empty board, so localStorage is read only after mount
@@ -31,20 +37,23 @@ export function createDailyGameStore(mode: GameMode, playerId?: string) {
     persist(
       (set) => ({
         ...initialDailyGameState,
-        syncPuzzleDate: (puzzleDate) =>
-          set((state) => (state.puzzleDate === puzzleDate ? state : { puzzleDate, rows: [] })),
-        addGuess: ({ puzzleDate, correct, guess, results }) =>
+        // A tab loaded before an edit may pass an older revision than the board already has.
+        syncPuzzleDate: (puzzleDate, revision = 0) =>
+          set((state) => isCurrent(state, puzzleDate, revision)
+            ? state
+            : { puzzleDate, revision: Math.max(revision, state.revision), rows: [] }),
+        addGuess: ({ puzzleDate, revision, correct, guess, results }) =>
           set((state) => {
-            const rows = state.puzzleDate === puzzleDate ? state.rows : [];
-            if (rows.some((row) => row.guess.slug === guess.slug)) return { puzzleDate, rows };
-            return { puzzleDate, rows: [{ correct, guess, results }, ...rows] };
+            const rows = isCurrent(state, puzzleDate, revision) ? state.rows : [];
+            if (rows.some((row) => row.guess.slug === guess.slug)) return { puzzleDate, revision, rows };
+            return { puzzleDate, revision, rows: [{ correct, guess, results }, ...rows] };
           }),
       }),
       {
         name: storageKeyFor(mode, playerId),
         version: 1,
         storage: createJSONStorage(() => localStorage),
-        partialize: ({ puzzleDate, rows }) => ({ puzzleDate, rows }),
+        partialize: ({ puzzleDate, revision, rows }) => ({ puzzleDate, revision, rows }),
         skipHydration: true,
       },
     ),
